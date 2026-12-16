@@ -1,0 +1,49 @@
+import logging
+from contextlib import asynccontextmanager
+
+import psycopg
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from app.config import settings
+from app.database import pool
+from app.embeddings import EmbeddingError, embed
+from app.routers import categories, chat, products
+
+logger = logging.getLogger("uvicorn.error")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if not settings.database_url:
+        raise RuntimeError("DATABASE_URL is not set. Add it to backend/.env first.")
+    pool.open()
+    try:
+        embed(["warm up"])  # Load the model now, so the first search isn't slow.
+    except EmbeddingError as error:
+        logger.error("Search will use keywords only. %s", error)
+    yield
+    pool.close()
+
+
+app = FastAPI(title="AI Smart Store API", lifespan=lifespan)
+app.include_router(categories.router)
+app.include_router(products.router)
+app.include_router(chat.router)
+
+
+@app.exception_handler(psycopg.OperationalError)
+def database_unavailable(request: Request, error: psycopg.OperationalError):
+    logger.error("Database error: %s", error)
+    return JSONResponse({"detail": "Database is unavailable. Try again shortly."}, 503)
+
+
+@app.exception_handler(psycopg.DataError)
+def invalid_data(request: Request, error: psycopg.DataError):
+    return JSONResponse({"detail": "The request contains invalid characters or values."}, 400)
+
+
+@app.get("/api/health")
+def health():
+    """Lets the frontend (and later Railway) check that the API is running."""
+    return {"status": "ok"}
