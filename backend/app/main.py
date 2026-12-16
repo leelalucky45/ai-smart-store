@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from app.config import settings
 from app.database import pool
 from app.embeddings import EmbeddingError, embed
-from app.routers import categories, chat, products
+from app.routers import admin, categories, chat, products
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -30,6 +30,7 @@ app = FastAPI(title="AI Smart Store API", lifespan=lifespan)
 app.include_router(categories.router)
 app.include_router(products.router)
 app.include_router(chat.router)
+app.include_router(admin.router)
 
 
 @app.exception_handler(psycopg.OperationalError)

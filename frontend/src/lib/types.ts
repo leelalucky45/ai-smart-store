@@ -24,3 +24,6 @@ export type ChatReply = {
   reply: string;
   products: Product[];
 };
+
+/** The fields an admin can edit. */
+export type ProductInput = Omit<Product, "id" | "category_name" | "created_at">;

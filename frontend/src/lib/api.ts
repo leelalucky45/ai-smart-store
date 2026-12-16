@@ -1,4 +1,10 @@
-import type { Category, ChatMessage, ChatReply, Product } from "./types";
+import type {
+  Category,
+  ChatMessage,
+  ChatReply,
+  Product,
+  ProductInput,
+} from "./types";
 
 // In the browser, calls go to this app's /api path, which Next.js forwards to FastAPI
 // (see next.config.ts). On the server there is no "this app", so call FastAPI directly.
@@ -17,7 +23,8 @@ export class ApiError extends Error {
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${baseUrl}/api${path}`, options);
   if (!response.ok) throw new ApiError(response.status);
-  return response.json();
+  // 204 means success with nothing to return, for example after a delete.
+  return response.status === 204 ? (undefined as T) : response.json();
 }
 
 export function getCategories() {
@@ -54,5 +61,27 @@ export function sendChat(messages: ChatMessage[]) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ messages }),
+  });
+}
+
+// Admin calls. The backend checks the key on every one of them.
+
+export function checkAdminKey(key: string) {
+  return request<void>("/admin/check", { headers: { "X-Admin-Key": key } });
+}
+
+/** Updates the product with this id, or creates a new one when there is no id. */
+export function saveProduct(key: string, product: ProductInput, id?: string) {
+  return request<Product>(id ? `/products/${id}` : "/products", {
+    method: id ? "PUT" : "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Key": key },
+    body: JSON.stringify(product),
+  });
+}
+
+export function deleteProduct(key: string, id: string) {
+  return request<void>(`/products/${id}`, {
+    method: "DELETE",
+    headers: { "X-Admin-Key": key },
   });
 }
