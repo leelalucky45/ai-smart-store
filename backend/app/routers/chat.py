@@ -1,5 +1,7 @@
 import json
 import logging
+import time
+from collections import deque
 
 from fastapi import APIRouter, HTTPException
 
@@ -16,6 +18,22 @@ router = APIRouter(prefix="/api/chat", tags=["chat"])
 # Lower than in the search bar: full questions score lower than short searches, and
 # the LLM can ignore products that don't fit.
 MIN_CHAT_SIMILARITY = 0.15
+
+# Shared by all visitors, so nobody can use up the Groq quota. The count is kept in
+# memory: it restarts with the app and assumes one running copy of the backend.
+CHATS_PER_MINUTE = 15
+CHATS_PER_DAY = 500
+recent_chats: deque[float] = deque()
+
+
+def check_chat_limit():
+    now = time.monotonic()
+    while recent_chats and now - recent_chats[0] >= 86_400:
+        recent_chats.popleft()
+    last_minute = sum(now - started < 60 for started in recent_chats)
+    if last_minute >= CHATS_PER_MINUTE or len(recent_chats) >= CHATS_PER_DAY:
+        raise HTTPException(429, "The assistant is busy. Please try again later.")
+    recent_chats.append(now)
 
 SYSTEM_PROMPT = """\
 You are the shopping assistant for AI Smart Store.
@@ -133,6 +151,7 @@ def chat(request: ChatRequest, db: Database):
     if request.messages[-1].role != "user":
         raise HTTPException(400, "The last message must be from the user")
 
+    check_chat_limit()
     products = retrieve(db, request.messages)
     reply = ask_groq(
         [
