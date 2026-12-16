@@ -12,6 +12,7 @@ class Settings(BaseSettings):
 
     database_url: str = ""
     admin_api_key: str = ""
+    demo_admin_key: str = ""
     groq_api_key: str = ""
 
 

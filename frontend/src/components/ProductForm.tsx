@@ -17,6 +17,7 @@ const inputStyle = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2
 
 function errorText(error: unknown) {
   const status = error instanceof ApiError ? error.status : 0;
+  if (status === 403) return "Demo mode: changes aren't saved.";
   if (status === 404) return "This product no longer exists. It may have been deleted.";
   if (status === 400 || status === 422) {
     return "Some values weren't accepted. Check each field and try again.";
