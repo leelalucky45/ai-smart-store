@@ -268,10 +268,22 @@ class OrderItem(BaseModel):
     allowed_resolutions: list[Resolution]
 
 
+OrderStatus = Literal["placed", "confirmed", "shipped", "out_for_delivery", "delivered", "cancelled"]
+
+
+class OrderStatusEvent(BaseModel):
+    """One step in an order's tracking timeline."""
+
+    from_status: OrderStatus | None
+    to_status: OrderStatus
+    note: str
+    created_at: datetime
+
+
 class Order(BaseModel):
     id: UUID
     order_ref: str
-    status: Literal["placed", "confirmed", "shipped", "out_for_delivery", "delivered", "cancelled"]
+    status: OrderStatus
     payment_method: PaymentMethod
     payment_status: str | None
     payment_ref: str | None
@@ -288,8 +300,52 @@ class Order(BaseModel):
     postal_code: str
     expected_delivery_date: date | None
     delivered_at: datetime | None
+    cancelled_at: datetime | None
     created_at: datetime
     items: list[OrderItem]
+    history: list[OrderStatusEvent]
+
+
+class OrderItemSummary(BaseModel):
+    product_name: str
+    product_image_url: str | None
+    quantity: int
+
+
+class OrderSummary(BaseModel):
+    """An order as the My Orders list shows it."""
+
+    id: UUID
+    order_ref: str
+    status: OrderStatus
+    payment_method: PaymentMethod
+    payment_status: str | None
+    total: float
+    expected_delivery_date: date | None
+    delivered_at: datetime | None
+    created_at: datetime
+    items: list[OrderItemSummary]
+
+
+class AdminOrderSummary(OrderSummary):
+    customer_name: str
+    email: str
+
+
+class AdminOrderPage(BaseModel):
+    orders: list[AdminOrderSummary]
+    total: int
+
+
+class AdminOrder(Order):
+    # The statuses this order can move to next, so the page offers only those.
+    next_statuses: list[OrderStatus]
+
+
+class OrderStatusUpdate(BaseModel):
+    status: OrderStatus
+    # Shown to the customer in the order's tracking timeline.
+    note: str = Field(default="", max_length=500)
 
 
 class PaymentFailed(BaseModel):

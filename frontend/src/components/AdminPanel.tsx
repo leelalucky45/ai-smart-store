@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { setAdminKey, useAdminKey } from "@/lib/adminKey";
 import { ApiError, checkAdminKey } from "@/lib/api";
 import { useUser } from "@/lib/session";
-import ProductManager from "./ProductManager";
+import AdminTabs from "./AdminTabs";
 
 export default function AdminPanel() {
   const adminKey = useAdminKey();
@@ -18,9 +18,9 @@ export default function AdminPanel() {
       </p>
     );
   }
-  if (adminKey) return <ProductManager adminKey={adminKey} />;
+  if (adminKey) return <AdminTabs adminKey={adminKey} />;
   // An empty key: requests use the signed-in admin's session instead.
-  if (user?.role === "admin") return <ProductManager adminKey="" />;
+  if (user?.role === "admin") return <AdminTabs adminKey="" />;
   return (
     <div className="max-w-md space-y-4">
       {user ? (

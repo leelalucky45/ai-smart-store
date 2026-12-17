@@ -7,7 +7,7 @@ from app import orders
 from app.auth import User
 from app.database import Database
 from app.rate_limit import RateLimiter
-from app.schemas import Order, PaymentFailed, PlaceOrderRequest
+from app.schemas import Order, OrderSummary, PaymentFailed, PlaceOrderRequest
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
 
@@ -36,6 +36,12 @@ def place_order(body: PlaceOrderRequest, user: User, db: Database, response: Res
     if not result.created:
         response.status_code = 200
     return orders.get_order(db, result.order_id, user.id)
+
+
+@router.get("", response_model=list[OrderSummary])
+def list_orders(user: User, db: Database):
+    """The signed-in customer's own orders, newest first."""
+    return orders.list_orders(db, user.id)
 
 
 @router.get("/{order_id}", response_model=Order)

@@ -5,36 +5,12 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, getOrder } from "@/lib/api";
 import { formatDate, formatPrice, returnSummary } from "@/lib/format";
+import { METHOD_LABELS, STATUS_LABELS, paymentText } from "@/lib/orders";
 import { refreshUser, useUser } from "@/lib/session";
 import type { Order } from "@/lib/types";
 import ErrorMessage from "./ErrorMessage";
+import OrderTracking from "./OrderTracking";
 import ProductImage from "./ProductImage";
-
-export const STATUS_LABELS: Record<Order["status"], string> = {
-  placed: "Placed",
-  confirmed: "Confirmed",
-  shipped: "Shipped",
-  out_for_delivery: "Out for delivery",
-  delivered: "Delivered",
-  cancelled: "Cancelled",
-};
-
-const METHOD_LABELS: Record<Order["payment_method"], string> = {
-  cod: "Cash on Delivery",
-  upi: "UPI (simulated)",
-  card: "Card (simulated)",
-};
-
-function paymentText(order: Order) {
-  if (order.payment_method === "cod") {
-    return order.payment_status === "succeeded"
-      ? "Paid in cash on delivery"
-      : `Pay ${formatPrice(order.total)} in cash when it arrives`;
-  }
-  if (order.payment_status === "succeeded") return "Paid (simulated payment)";
-  if (order.payment_status === "refunded") return "Refunded (simulated)";
-  return "Payment pending";
-}
 
 export default function OrderView({ id, justPlaced }: { id: string; justPlaced: boolean }) {
   const user = useUser();
@@ -107,14 +83,20 @@ export default function OrderView({ id, justPlaced }: { id: string; justPlaced: 
           </div>
           <div>
             <dt className="text-slate-600">
-              {order.delivered_at ? "Delivered on" : "Expected delivery"}
+              {order.delivered_at
+                ? "Delivered on"
+                : order.cancelled_at
+                  ? "Cancelled on"
+                  : "Expected delivery"}
             </dt>
             <dd>
               {order.delivered_at
                 ? formatDate(order.delivered_at)
-                : order.expected_delivery_date
-                  ? `By ${formatDate(order.expected_delivery_date)}`
-                  : "To be confirmed"}
+                : order.cancelled_at
+                  ? formatDate(order.cancelled_at)
+                  : order.expected_delivery_date
+                    ? `By ${formatDate(order.expected_delivery_date)}`
+                    : "To be confirmed"}
             </dd>
           </div>
         </dl>
@@ -141,6 +123,8 @@ export default function OrderView({ id, justPlaced }: { id: string; justPlaced: 
           </div>
         </dl>
       </section>
+
+      <OrderTracking order={order} />
 
       <section aria-labelledby="items-heading" className="rounded-xl border border-slate-200 bg-white p-6">
         <h2 id="items-heading" className="text-lg font-semibold">
@@ -186,9 +170,14 @@ export default function OrderView({ id, justPlaced }: { id: string; justPlaced: 
         </dl>
       </section>
 
-      <Link href="/" className="inline-block text-accent hover:underline">
-        Continue shopping
-      </Link>
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
+        <Link href="/orders" className="text-accent hover:underline">
+          All your orders
+        </Link>
+        <Link href="/" className="text-accent hover:underline">
+          Continue shopping
+        </Link>
+      </div>
     </div>
   );
 }

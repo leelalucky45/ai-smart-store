@@ -19,8 +19,13 @@ export default function AccountLink() {
   }
   const firstName = user.full_name.split(" ")[0] || "Account";
   return (
-    <Link href="/account" className={`${linkStyle} max-w-40 truncate`} aria-label="Your account">
-      {firstName}
-    </Link>
+    <>
+      <Link href="/orders" className={`${linkStyle} hidden sm:inline-block`}>
+        Orders
+      </Link>
+      <Link href="/account" className={`${linkStyle} max-w-40 truncate`} aria-label="Your account">
+        {firstName}
+      </Link>
+    </>
   );
 }

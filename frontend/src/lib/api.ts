@@ -1,4 +1,6 @@
 import type {
+  AdminOrder,
+  AdminOrderPage,
   Category,
   ChatMessage,
   ChatReply,
@@ -6,6 +8,8 @@ import type {
   CheckoutConfig,
   DeliveryDetails,
   Order,
+  OrderStatus,
+  OrderSummary,
   PaymentMethod,
   ProductInput,
   Quote,
@@ -215,4 +219,39 @@ export async function getOrder(id: string) {
     if (error instanceof ApiError && [404, 422].includes(error.status)) return null;
     throw error;
   }
+}
+
+/** The signed-in customer's orders, newest first. */
+export function getMyOrders() {
+  return request<OrderSummary[]>("/orders", { cache: "no-store" });
+}
+
+// Admin order management.
+
+export function getAdminOrders(
+  key: string,
+  filters: { status?: OrderStatus | ""; search?: string; limit: number; offset: number },
+) {
+  const query = new URLSearchParams({ limit: String(filters.limit), offset: String(filters.offset) });
+  if (filters.status) query.set("status", filters.status);
+  if (filters.search) query.set("search", filters.search);
+  return request<AdminOrderPage>(`/admin/orders?${query}`, {
+    cache: "no-store",
+    headers: adminHeaders(key),
+  });
+}
+
+export function getAdminOrder(key: string, id: string) {
+  return request<AdminOrder>(`/admin/orders/${encodeURIComponent(id)}`, {
+    cache: "no-store",
+    headers: adminHeaders(key),
+  });
+}
+
+export function updateOrderStatus(key: string, id: string, status: OrderStatus, note: string) {
+  return request<AdminOrder>(`/admin/orders/${encodeURIComponent(id)}/status`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...adminHeaders(key) },
+    body: JSON.stringify({ status, note }),
+  });
 }

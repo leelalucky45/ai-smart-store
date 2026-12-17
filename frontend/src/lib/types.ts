@@ -131,6 +131,39 @@ export type Order = DeliveryDetails & {
   total: number;
   expected_delivery_date: string | null;
   delivered_at: string | null;
+  cancelled_at: string | null;
   created_at: string;
   items: OrderItem[];
+  history: OrderStatusEvent[];
 };
+
+/** One step in an order's tracking timeline. */
+export type OrderStatusEvent = {
+  from_status: OrderStatus | null;
+  to_status: OrderStatus;
+  note: string;
+  created_at: string;
+};
+
+/** An order as the My Orders list shows it. */
+export type OrderSummary = Pick<
+  Order,
+  | "id"
+  | "order_ref"
+  | "status"
+  | "payment_method"
+  | "payment_status"
+  | "total"
+  | "expected_delivery_date"
+  | "delivered_at"
+  | "created_at"
+> & {
+  items: { product_name: string; product_image_url: string | null; quantity: number }[];
+};
+
+export type AdminOrderSummary = OrderSummary & { customer_name: string; email: string };
+
+export type AdminOrderPage = { orders: AdminOrderSummary[]; total: number };
+
+/** next_statuses: the statuses this order can move to now. */
+export type AdminOrder = Order & { next_statuses: OrderStatus[] };

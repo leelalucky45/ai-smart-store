@@ -235,8 +235,8 @@ def place_order(db, user: CurrentUser, request: PlaceOrderRequest) -> PlaceOrder
     )
     db.execute(
         """
-        insert into order_status_history (order_id, from_status, to_status, changed_by, note)
-        values (%s, null, 'placed', %s, 'Order placed by the customer')
+        insert into order_status_history (order_id, from_status, to_status, changed_by, note, created_at)
+        values (%s, null, 'placed', %s, 'Order placed by the customer', clock_timestamp())
         """,
         [order["id"], user.id],
     )
@@ -297,4 +297,174 @@ def get_order(db, order_id: UUID, user_id: UUID | None = None) -> dict | None:
         "select * from order_items where order_id = %s order by created_at, product_name",
         [order_id],
     ).fetchall()
+    order["history"] = db.execute(
+        "select from_status, to_status, note, created_at from order_status_history"
+        " where order_id = %s order by created_at, id",
+        [order_id],
+    ).fetchall()
     return order
+
+
+# Order lists ----------------------------------------------------------------------
+
+SUMMARY_SELECT = """
+    select o.id, o.order_ref, o.status, o.payment_method, o.total, o.expected_delivery_date,
+           o.delivered_at, o.created_at, o.customer_name, o.email, p.status as payment_status,
+           coalesce(i.items, '[]') as items
+    from orders o
+    left join lateral (
+        select status from payments where order_id = o.id order by created_at desc limit 1
+    ) p on true
+    left join lateral (
+        select json_agg(json_build_object(
+            'product_name', product_name, 'product_image_url', product_image_url,
+            'quantity', quantity) order by created_at, product_name) as items
+        from order_items where order_id = o.id
+    ) i on true
+"""
+
+MAX_CUSTOMER_ORDERS = 100
+
+
+def list_orders(db, user_id: UUID) -> list[dict]:
+    """A customer's own orders, newest first."""
+    return db.execute(
+        SUMMARY_SELECT + " where o.user_id = %s order by o.created_at desc, o.id limit %s",
+        [user_id, MAX_CUSTOMER_ORDERS],
+    ).fetchall()
+
+
+def list_all_orders(db, status: str | None, search: str, limit: int, offset: int) -> dict:
+    """Every customer's orders for the admin page, optionally filtered."""
+    conditions, values = ["true"], []
+    if status:
+        conditions.append("o.status = %s")
+        values.append(status)
+    if search:
+        # Matches an order reference or the customer's email; % and _ are taken literally.
+        pattern = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        conditions.append("(o.order_ref ilike %s or o.email ilike %s or o.customer_name ilike %s)")
+        values += [pattern, pattern, pattern]
+    where = " where " + " and ".join(conditions)
+    total = db.execute("select count(*) as n from orders o" + where, values).fetchone()["n"]
+    rows = db.execute(
+        SUMMARY_SELECT + where + " order by o.created_at desc, o.id limit %s offset %s",
+        values + [limit, offset],
+    ).fetchall()
+    return {"orders": rows, "total": total}
+
+
+# Status changes -------------------------------------------------------------------
+
+# Where an order can go next. Delivered and cancelled are final. Once an order has
+# shipped it can no longer be cancelled; a return is the way back from there.
+NEXT_STATUSES = {
+    "placed": ["confirmed", "cancelled"],
+    "confirmed": ["shipped", "cancelled"],
+    "shipped": ["out_for_delivery"],
+    "out_for_delivery": ["delivered"],
+    "delivered": [],
+    "cancelled": [],
+}
+
+STATUS_NAMES = {
+    "placed": "Placed",
+    "confirmed": "Confirmed",
+    "shipped": "Shipped",
+    "out_for_delivery": "Out for delivery",
+    "delivered": "Delivered",
+    "cancelled": "Cancelled",
+}
+
+
+def update_order_status(
+    db, order_id: UUID, new_status: str, note: str, changed_by: UUID | None
+) -> dict:
+    """Move an order to its next status, keeping stock and payment in step.
+
+    Runs in the caller's transaction, with the order row locked, so two admins
+    clicking at once can't both apply a change from the same starting status.
+    """
+    order = db.execute(
+        "select id, status, payment_method from orders where id = %s for update", [order_id]
+    ).fetchone()
+    if order is None:
+        raise HTTPException(404, "Order not found")
+    current = order["status"]
+    if new_status not in NEXT_STATUSES[current]:
+        allowed = ", ".join(STATUS_NAMES[s] for s in NEXT_STATUSES[current]) or "nothing (it is final)"
+        raise HTTPException(409, {
+            "code": "invalid_transition",
+            "message": f"A {STATUS_NAMES[current].lower()} order can't become "
+                       f"{STATUS_NAMES[new_status].lower()}. It can move to: {allowed}.",
+        })
+
+    # delivered_at is the real delivery time: return windows are counted from it.
+    db.execute(
+        """
+        update orders set status = %(status)s,
+            delivered_at = case when %(status)s = 'delivered' then now() else delivered_at end,
+            cancelled_at = case when %(status)s = 'cancelled' then now() else cancelled_at end
+        where id = %(id)s
+        """,
+        {"status": new_status, "id": order_id},
+    )
+
+    if new_status == "cancelled":
+        # Put the stock back. Products deleted since then have nothing to restore.
+        db.execute(
+            """
+            update products p set stock = p.stock + i.quantity
+            from (select product_id, sum(quantity) as quantity from order_items
+                  where order_id = %s and product_id is not null group by product_id) i
+            where p.id = i.product_id
+            """,
+            [order_id],
+        )
+        # A simulated online payment is refunded; cash on delivery was never collected.
+        db.execute(
+            "update payments set status = 'refunded' where order_id = %s and status = 'succeeded'",
+            [order_id],
+        )
+        db.execute(
+            "update payments set status = 'failed',"
+            " failure_reason = 'Order cancelled before delivery. Nothing was collected.'"
+            " where order_id = %s and status = 'pending'",
+            [order_id],
+        )
+    elif new_status == "delivered" and order["payment_method"] == "cod":
+        # The courier collects the cash at the door.
+        db.execute(
+            "update payments set status = 'succeeded' where order_id = %s and status = 'pending'",
+            [order_id],
+        )
+
+    db.execute(
+        """
+        insert into order_status_history (order_id, from_status, to_status, changed_by, note, created_at)
+        values (%s, %s, %s, %s, %s, clock_timestamp())
+        """,
+        # clock_timestamp, not now(): steps taken in one transaction still keep their order.
+        [order_id, current, new_status, changed_by, note.strip()],
+    )
+    return get_order(db, order_id)
+
+
+def with_next_statuses(order: dict) -> dict:
+    return order | {"next_statuses": NEXT_STATUSES[order["status"]]}
+
+
+def hide_personal_details(order: dict) -> dict:
+    """For the read-only demo key: customers' contact details stay private."""
+    hidden = {
+        "customer_name": (order["customer_name"][:1] + "***") if order["customer_name"] else "",
+        "email": "hidden in demo mode",
+    }
+    if "phone" in order:
+        hidden |= {
+            "phone": order["phone"][:2] + "******" + order["phone"][-2:],
+            "address_line1": "Hidden in demo mode",
+            "address_line2": "",
+            "postal_code": order["postal_code"][:3] + "***",
+        }
+    return order | hidden
