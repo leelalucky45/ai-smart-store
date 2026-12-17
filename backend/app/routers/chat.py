@@ -56,7 +56,7 @@ Rules:
   say briefly why each one suits the customer. Prefer products in stock.
 - A product with stock 0 is sold out. Say so if you mention it.
 - Say nothing about shipping or delivery times, because the store data has none.
-- Write product names exactly as given. Prices are in US dollars.
+- Write product names exactly as given. Prices are in Indian rupees (₹).
 - You can't place orders or change the cart. Customers do that on the product pages.
 - Only help with shopping at this store. Politely decline anything else.
 - Reply in plain text without Markdown or tables, in at most 100 words.
@@ -104,7 +104,7 @@ def retrieve(db, messages: list[ChatMessage]) -> list[dict]:
     replies = [m.content for m in messages if m.role == "assistant"]
 
     results = find_by_meaning(db, questions[-1]) + find_by_keyword(db, questions[-1])
-    # Earlier context, so "is it in stock?" or "under $40" still make sense.
+    # Earlier context, so "is it in stock?" or "under ₹2000" still make sense.
     results += find_mentioned(db, "\n".join(replies))
     if len(questions) > 1:
         results += find_by_meaning(db, questions[-2])
@@ -119,9 +119,9 @@ def build_context(db, products: list[dict]) -> str:
     categories = db.execute(
         """
         select c.name, count(*) as products,
-               (array_agg(p.name || ' $' || p.price order by p.price, p.name))[1]
+               (array_agg(p.name || ' ₹' || p.price order by p.price, p.name))[1]
                    as cheapest,
-               (array_agg(p.name || ' $' || p.price order by p.price desc, p.name))[1]
+               (array_agg(p.name || ' ₹' || p.price order by p.price desc, p.name))[1]
                    as most_expensive
         from categories c
         join products p on p.category_id = c.id
@@ -135,7 +135,7 @@ def build_context(db, products: list[dict]) -> str:
             {
                 "name": product["name"],
                 "category": product["category_name"],
-                "price": f"${product['price']}",
+                "price": f"₹{product['price']}",
                 "stock": product["stock"],
                 "description": product["description"],
             }

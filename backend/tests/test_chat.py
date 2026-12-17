@@ -50,7 +50,7 @@ def test_llm_receives_the_matching_product(client, product, groq):
     assert ask(client, "Do you have any zyxtest kettles?").status_code == 200
     system = groq.sent[0]
     assert system["role"] == "system"
-    for fact in ("Zyxtest Kettle", "$19.99", '"stock": 7', "Boils 100% of the water"):
+    for fact in ("Zyxtest Kettle", "₹19.99", '"stock": 7', "Boils 100% of the water"):
         assert fact in system["content"]
     assert groq.sent[-1] == {"role": "user", "content": "Do you have any zyxtest kettles?"}
 
@@ -83,7 +83,7 @@ def test_llm_knows_the_cheapest_product(client, admin, product, groq):
     del cheap["id"], cheap["created_at"], cheap["category_name"]
     assert client.post("/api/products", json=cheap, headers=admin).status_code == 201
     ask(client, "qqqxyz")
-    assert '"cheapest": "Zyxtest Spoon $0.01"' in groq.sent[0]["content"]
+    assert '"cheapest": "Zyxtest Spoon ₹0.01"' in groq.sent[0]["content"]
 
 
 def test_no_match_gives_the_llm_no_products(client, product, groq):
