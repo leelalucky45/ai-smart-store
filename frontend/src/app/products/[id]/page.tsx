@@ -8,7 +8,7 @@ import ProductImage from "@/components/ProductImage";
 import Recommendations from "@/components/Recommendations";
 import StockLabel from "@/components/StockLabel";
 import { getProduct } from "@/lib/api";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, returnSummary } from "@/lib/format";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -61,6 +61,18 @@ export default async function ProductPage({ params }: Props) {
               stock={product.stock}
             />
           </div>
+          <section
+            aria-labelledby="return-policy-heading"
+            className="max-w-prose rounded-lg bg-slate-50 p-4 text-sm"
+          >
+            <h2 id="return-policy-heading" className="font-medium">
+              Return policy
+            </h2>
+            <p className="mt-1 text-slate-700">{returnSummary(product)}</p>
+            {product.return_policy && (
+              <p className="mt-1 text-slate-600">{product.return_policy}</p>
+            )}
+          </section>
         </div>
       </article>
       <Suspense>

@@ -3,6 +3,10 @@ export type Category = {
   name: string;
 };
 
+/** returnable: any reason. defects_only: damaged, defective or wrong items only. */
+export type ReturnEligibility = "returnable" | "defects_only" | "non_returnable";
+export type Resolution = "refund" | "replacement";
+
 export type Product = {
   id: string;
   name: string;
@@ -12,6 +16,10 @@ export type Product = {
   category_name: string;
   image_url: string | null;
   stock: number;
+  return_eligibility: ReturnEligibility;
+  return_window_days: number; // Counted from the delivery date.
+  return_policy: string;
+  allowed_resolutions: Resolution[];
   created_at: string;
 };
 

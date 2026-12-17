@@ -33,8 +33,15 @@ class FakeModel:
         return [self.vector("kettle" in t.lower() or "tea" in t.lower()) for t in texts]
 
     def vector(self, about_tea):
-        values = [0.0] * 384
-        values[0 if about_tea else 1] = 1.0
+        # Two opposite-looking sign patterns: exactly unrelated to each other, and
+        # spread over every dimension so they stay far from the real products'
+        # embeddings (a single dimension can line up with a real product).
+        size = 384
+        scale = size**-0.5
+        if about_tea:
+            values = [scale if i % 2 == 0 else -scale for i in range(size)]
+        else:
+            values = [scale if i // 2 % 2 == 0 else -scale for i in range(size)]
         return str(values)
 
 

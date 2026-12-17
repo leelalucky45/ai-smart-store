@@ -20,7 +20,8 @@ MIN_SIMILARITY = 0.28
 
 SELECT_PRODUCT = """
     select p.id, p.name, p.description, p.price, p.category_id,
-           c.name as category_name, p.image_url, p.stock, p.created_at
+           c.name as category_name, p.image_url, p.stock, p.return_eligibility,
+           p.return_window_days, p.return_policy, p.allowed_resolutions, p.created_at
     from products p
     join categories c on c.id = p.category_id
 """
@@ -136,9 +137,13 @@ def create_product(product: ProductInput, db: Database):
         new = db.execute(
             """
             insert into products
-                (name, description, price, category_id, image_url, stock, embedding)
+                (name, description, price, category_id, image_url, stock,
+                 return_eligibility, return_window_days, return_policy,
+                 allowed_resolutions, embedding)
             values (%(name)s, %(description)s, %(price)s, %(category_id)s,
-                    %(image_url)s, %(stock)s, %(embedding)s::extensions.vector)
+                    %(image_url)s, %(stock)s, %(return_eligibility)s,
+                    %(return_window_days)s, %(return_policy)s,
+                    %(allowed_resolutions)s, %(embedding)s::extensions.vector)
             returning id
             """,
             {
@@ -148,6 +153,8 @@ def create_product(product: ProductInput, db: Database):
         ).fetchone()
     except errors.ForeignKeyViolation:
         raise HTTPException(400, "Category does not exist")
+    except errors.UniqueViolation:
+        raise HTTPException(409, "A product with this name already exists")
     return find_product(db, new["id"])
 
 
@@ -169,13 +176,18 @@ def update_product(product_id: UUID, product: ProductInput, db: Database):
             update products
             set name = %(name)s, description = %(description)s, price = %(price)s,
                 category_id = %(category_id)s, image_url = %(image_url)s,
-                stock = %(stock)s
+                stock = %(stock)s, return_eligibility = %(return_eligibility)s,
+                return_window_days = %(return_window_days)s,
+                return_policy = %(return_policy)s,
+                allowed_resolutions = %(allowed_resolutions)s
             where id = %(id)s
             """,
             {**to_row(product), "id": product_id},
         )
     except errors.ForeignKeyViolation:
         raise HTTPException(400, "Category does not exist")
+    except errors.UniqueViolation:
+        raise HTTPException(409, "A product with this name already exists")
 
     # Price and stock aren't part of the embedding, so changing them costs nothing.
     text_changed = (old["name"], old["description"]) != (product.name, product.description)

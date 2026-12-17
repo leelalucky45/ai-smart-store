@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { setAdminKey } from "@/lib/adminKey";
 import { ApiError, saveProduct } from "@/lib/api";
-import type { Category, Product } from "@/lib/types";
+import type { Category, Product, Resolution, ReturnEligibility } from "@/lib/types";
 
 type Props = {
   adminKey: string;
@@ -19,6 +19,7 @@ function errorText(error: unknown) {
   const status = error instanceof ApiError ? error.status : 0;
   if (status === 403) return "Demo mode: changes aren't saved.";
   if (status === 404) return "This product no longer exists. It may have been deleted.";
+  if (status === 409) return "A product with this name already exists. Choose another name.";
   if (status === 400 || status === 422) {
     return "Some values weren't accepted. Check each field and try again.";
   }
@@ -57,6 +58,10 @@ export default function ProductForm({
           stock: Number(text("stock")),
           category_id: text("category_id"),
           image_url: text("image_url") || null,
+          return_eligibility: text("return_eligibility") as ReturnEligibility,
+          return_window_days: Number(text("return_window_days")),
+          return_policy: text("return_policy"),
+          allowed_resolutions: form.getAll("allowed_resolutions") as Resolution[],
         },
         product?.id,
       );
@@ -165,6 +170,61 @@ export default function ProductForm({
             className={inputStyle}
           />
         </label>
+
+        <fieldset className="space-y-3 rounded-lg border border-slate-200 p-4">
+          <legend className="px-1 text-sm font-medium">Return policy</legend>
+          <div className="grid grid-cols-2 gap-4">
+            <label className="block space-y-1">
+              <span className="text-sm">Returns</span>
+              <select
+                name="return_eligibility"
+                defaultValue={product?.return_eligibility ?? "returnable"}
+                className={inputStyle}
+              >
+                <option value="returnable">Any reason</option>
+                <option value="defects_only">Damaged or wrong items only</option>
+                <option value="non_returnable">Not returnable</option>
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="text-sm">Days after delivery</span>
+              <input
+                type="number"
+                name="return_window_days"
+                required
+                min={0}
+                max={90}
+                step={1}
+                defaultValue={product?.return_window_days ?? 7}
+                className={inputStyle}
+              />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            <span className="text-sm">Customers can choose:</span>
+            {(["refund", "replacement"] as const).map((option) => (
+              <label key={option} className="flex items-center gap-2 text-sm capitalize">
+                <input
+                  type="checkbox"
+                  name="allowed_resolutions"
+                  value={option}
+                  defaultChecked={product?.allowed_resolutions.includes(option) ?? true}
+                />
+                {option}
+              </label>
+            ))}
+          </div>
+          <label className="block space-y-1">
+            <span className="text-sm">Policy shown to customers</span>
+            <textarea
+              name="return_policy"
+              rows={2}
+              maxLength={1000}
+              defaultValue={product?.return_policy}
+              className={inputStyle}
+            />
+          </label>
+        </fieldset>
 
         {error && (
           <p role="alert" className="text-sm text-red-700">

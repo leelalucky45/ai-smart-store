@@ -10,10 +10,21 @@ Copy `backend/.env.example` to `backend/.env`, set `DATABASE_URL`, then:
 cd backend && .venv/bin/python -m scripts.setup_db
 ```
 
-Then create the embeddings used by semantic search. The first run downloads a free model (about 90 MB):
+Then add the full sample catalogue (about 85 products, priced in Indian rupees, with return policies) and create the embeddings used by semantic search. The first run downloads a free embedding model (about 90 MB) that runs locally, so there is no API quota to use up:
 
 ```bash
-cd backend && .venv/bin/python -m scripts.embed_products
+cd backend && .venv/bin/python -m scripts.seed_catalogue
+```
+
+Both scripts are safe to run again: nothing is duplicated, and only products without an embedding are embedded.
+
+## Update an existing database
+
+Schema changes live in `backend/db/migrations`, numbered in the order they run. Apply the new ones (each is recorded in the `schema_migrations` table and never runs twice):
+
+```bash
+cd backend && .venv/bin/python -m scripts.migrate --dry-run   # try, then undo
+cd backend && .venv/bin/python -m scripts.migrate
 ```
 
 ## Run locally

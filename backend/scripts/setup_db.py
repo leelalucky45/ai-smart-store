@@ -1,6 +1,7 @@
-"""Create the tables and load sample data.
+"""Create the tables, load the original sample data and apply all migrations.
 
 Run from the backend folder: .venv/bin/python -m scripts.setup_db
+Then add the full catalogue: .venv/bin/python -m scripts.seed_catalogue
 """
 
 import sys
@@ -8,6 +9,7 @@ import sys
 import psycopg
 
 from app.config import BACKEND_DIR, settings
+from scripts.migrate import apply_migrations
 
 
 def main():
@@ -15,11 +17,14 @@ def main():
         sys.exit("DATABASE_URL is not set. Add it to backend/.env first.")
 
     try:
-        # Everything runs in one transaction: if any step fails, nothing is saved.
+        # schema.sql and seed.sql run in one transaction: if either fails, nothing
+        # is saved. Each migration then runs in a transaction of its own.
         with psycopg.connect(settings.database_url, connect_timeout=10) as conn:
             for filename in ("schema.sql", "seed.sql"):
                 conn.execute((BACKEND_DIR / "db" / filename).read_text())
                 print(f"Applied {filename}")
+            conn.commit()
+            apply_migrations(conn)
 
             categories = conn.execute("select count(*) from categories").fetchone()[0]
             products = conn.execute("select count(*) from products").fetchone()[0]

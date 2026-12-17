@@ -1,0 +1,549 @@
+{
+  "_note": "Loaded by scripts/seed_catalogue.py. Prices are in Indian rupees. Return policies are sample business rules for a demo store, not legal advice.",
+  "categories": {
+    "Electronics": {
+      "return_eligibility": "returnable",
+      "return_window_days": 7,
+      "allowed_resolutions": ["refund", "replacement"],
+      "return_policy": "Returnable within 7 days of delivery. Change-of-mind returns must be unused, with the original box, accessories and invoice. Damaged or defective items need photos of the issue."
+    },
+    "Fashion": {
+      "return_eligibility": "returnable",
+      "return_window_days": 15,
+      "allowed_resolutions": ["refund", "replacement"],
+      "return_policy": "Returnable within 15 days of delivery. Items must be unworn and unwashed, with the original tags attached. Choose a replacement to get a different size."
+    },
+    "Footwear": {
+      "return_eligibility": "returnable",
+      "return_window_days": 15,
+      "allowed_resolutions": ["refund", "replacement"],
+      "return_policy": "Returnable within 15 days of delivery. Shoes must be unworn outdoors, clean and in the original box. Choose a replacement to get a different size."
+    },
+    "Accessories": {
+      "return_eligibility": "returnable",
+      "return_window_days": 15,
+      "allowed_resolutions": ["refund", "replacement"],
+      "return_policy": "Returnable within 15 days of delivery if unused, with the original packaging and tags. Damaged or defective items need photos of the issue."
+    },
+    "Kitchen": {
+      "return_eligibility": "returnable",
+      "return_window_days": 10,
+      "allowed_resolutions": ["refund", "replacement"],
+      "return_policy": "Returnable within 10 days of delivery. Change-of-mind returns must be unused and in the original packaging. Damaged or defective items need photos of the issue."
+    },
+    "Home Decor": {
+      "return_eligibility": "returnable",
+      "return_window_days": 10,
+      "allowed_resolutions": ["refund", "replacement"],
+      "return_policy": "Returnable within 10 days of delivery. Change-of-mind returns must be unused and in the original packaging. Damaged or defective items need photos of the issue."
+    },
+    "Sports": {
+      "return_eligibility": "returnable",
+      "return_window_days": 10,
+      "allowed_resolutions": ["refund", "replacement"],
+      "return_policy": "Returnable within 10 days of delivery if unused and in the original packaging. Damaged or defective items need photos of the issue."
+    },
+    "Beauty & Personal Care": {
+      "return_eligibility": "defects_only",
+      "return_window_days": 7,
+      "allowed_resolutions": ["refund", "replacement"],
+      "return_policy": "For hygiene reasons, opened or used personal care products can't be returned. If the item arrives damaged, defective, wrong or incomplete, report it within 7 days of delivery with photos."
+    },
+    "Books & Stationery": {
+      "return_eligibility": "returnable",
+      "return_window_days": 7,
+      "allowed_resolutions": ["refund", "replacement"],
+      "return_policy": "Returnable within 7 days of delivery in unread, unmarked condition. Books with printing defects, missing pages or damage in transit can be replaced; please send photos."
+    }
+  },
+  "moves": [
+    {"product": "Retro Running Trainers", "from": "Fashion", "to": "Footwear"},
+    {"product": "Aviator Sunglasses", "from": "Fashion", "to": "Accessories"},
+    {"product": "Brown Leather Strap Watch", "from": "Fashion", "to": "Accessories"},
+    {"product": "White Faux Leather Backpack", "from": "Fashion", "to": "Accessories"}
+  ],
+  "products": [
+    {
+      "category": "Electronics",
+      "name": "Everyday 4G Smartphone",
+      "price": 9999,
+      "stock": 24,
+      "image_url": "https://cdn.dummyjson.com/product-images/smartphones/realme-c35/thumbnail.webp",
+      "description": "Budget-friendly Android phone with a 6.6-inch display, 4 GB RAM and 64 GB storage. A large 5000 mAh battery lasts a full day of calls, WhatsApp, UPI payments and video streaming. Dual SIM with 4G, a 50 MP main camera and a fingerprint sensor. A good first smartphone or a reliable phone for parents."
+    },
+    {
+      "category": "Electronics",
+      "name": "Slim 5G Smartphone",
+      "price": 24999,
+      "stock": 12,
+      "image_url": "https://cdn.dummyjson.com/product-images/smartphones/oppo-f19-pro-plus/thumbnail.webp",
+      "description": "Thin and light 5G phone with a bright 6.4-inch AMOLED screen, 8 GB RAM and 128 GB storage. Quad camera with night mode for low-light photos, a 32 MP selfie camera and 50 W fast charging that fills the battery in about an hour. Suited to photography, social media and gaming."
+    },
+    {
+      "category": "Electronics",
+      "name": "13-inch Ultrabook Laptop",
+      "price": 74999,
+      "stock": 6,
+      "image_url": "https://cdn.dummyjson.com/product-images/laptops/new-dell-xps-13-9300-laptop/thumbnail.webp",
+      "description": "Premium thin-and-light laptop with a 13.4-inch near-borderless display, Intel Core i5 processor, 16 GB RAM and a 512 GB SSD. Weighs about 1.2 kg and runs up to 10 hours on battery. Ideal for students, programmers and professionals who work on the go. Includes a backlit keyboard and fingerprint login."
+    },
+    {
+      "category": "Electronics",
+      "name": "10-inch Android Tablet",
+      "price": 18999,
+      "stock": 15,
+      "image_url": "https://cdn.dummyjson.com/product-images/tablets/samsung-galaxy-tab-white/thumbnail.webp",
+      "description": "Family tablet with a 10.4-inch screen, 4 GB RAM, 64 GB storage and a memory card slot. Stereo speakers for movies and online classes, a long-lasting 7040 mAh battery and kids mode. Good for streaming, e-books, video calls and school work."
+    },
+    {
+      "category": "Electronics",
+      "name": "True Wireless Earbuds",
+      "price": 2999,
+      "stock": 40,
+      "image_url": "https://cdn.dummyjson.com/product-images/mobile-accessories/apple-airpods/thumbnail.webp",
+      "description": "Compact Bluetooth earbuds with a pocket-sized charging case for up to 24 hours of total playback. Clear calls with dual microphones, touch controls and quick pairing with Android phones and iPhones. Light enough for all-day wear during commutes and workouts."
+    },
+    {
+      "category": "Electronics",
+      "name": "Noise Cancelling Over-Ear Headphones",
+      "price": 14999,
+      "stock": 9,
+      "image_url": "https://cdn.dummyjson.com/product-images/mobile-accessories/apple-airpods-max-silver/thumbnail.webp",
+      "description": "Wireless over-ear headphones with active noise cancellation that blocks traffic, office chatter and aeroplane engine noise. Soft memory-foam ear cushions, rich bass and up to 30 hours of battery life. Includes a carry case and a 3.5 mm cable for wired listening. Great for work from home, travel and focused study."
+    },
+    {
+      "category": "Electronics",
+      "name": "Magnetic Wireless Power Bank",
+      "price": 2499,
+      "stock": 30,
+      "image_url": "https://cdn.dummyjson.com/product-images/mobile-accessories/apple-magsafe-battery-pack/thumbnail.webp",
+      "description": "Slim 5000 mAh power bank that snaps magnetically onto the back of compatible phones and charges them wirelessly. Also has a USB-C port for wired charging. Adds about one full phone charge, handy for long travel days and power cuts."
+    },
+    {
+      "category": "Electronics",
+      "name": "20W USB-C Fast Charger",
+      "price": 1299,
+      "stock": 55,
+      "image_url": "https://cdn.dummyjson.com/product-images/mobile-accessories/apple-iphone-charger/thumbnail.webp",
+      "description": "Compact 20 W USB-C wall adapter with Indian plug that fast-charges a phone to about 50% in 30 minutes. Built-in protection against overheating and power surges. Works with phones, earbuds and small tablets. Cable sold separately."
+    },
+    {
+      "category": "Electronics",
+      "name": "Fitness Smartwatch",
+      "price": 7999,
+      "stock": 18,
+      "image_url": "https://cdn.dummyjson.com/product-images/mobile-accessories/apple-watch-series-4-gold/thumbnail.webp",
+      "description": "Smartwatch with heart rate, SpO2 and sleep tracking, step counting and over 100 sports modes for running, cycling, yoga and swimming. Shows call, message and app notifications from your phone. Water resistant with up to 7 days of battery life."
+    },
+    {
+      "category": "Fashion",
+      "name": "Blue and Black Check Shirt",
+      "price": 1299,
+      "stock": 34,
+      "image_url": "https://cdn.dummyjson.com/product-images/mens-shirts/blue-%26-black-check-shirt/thumbnail.webp",
+      "description": "Men's regular-fit cotton shirt in a blue and black check with full sleeves and a button-down front. Soft, breathable fabric for office days, college and casual outings. Available in sizes S to XXL; machine washable."
+    },
+    {
+      "category": "Fashion",
+      "name": "Men's Short Sleeve Casual Shirt",
+      "price": 899,
+      "stock": 41,
+      "image_url": "https://cdn.dummyjson.com/product-images/mens-shirts/man-short-sleeve-shirt/thumbnail.webp",
+      "description": "Lightweight half-sleeve cotton shirt that keeps you cool in hot and humid weather. Relaxed fit with a classic collar, perfect for summer, holidays and weekend wear. Pairs well with jeans, chinos or shorts. Sizes S to XXL."
+    },
+    {
+      "category": "Fashion",
+      "name": "Girls' Floral Summer Dress",
+      "price": 799,
+      "stock": 27,
+      "image_url": "https://cdn.dummyjson.com/product-images/tops/girl-summer-dress/thumbnail.webp",
+      "description": "Comfortable sleeveless cotton dress for girls with a cheerful print and a flared skirt. Breathable and easy to wash, great for birthday parties, picnics and summer holidays. Sizes for ages 4 to 12 years."
+    },
+    {
+      "category": "Fashion",
+      "name": "Tartan Check Dress",
+      "price": 1499,
+      "stock": 16,
+      "image_url": "https://cdn.dummyjson.com/product-images/tops/tartan-dress/thumbnail.webp",
+      "description": "Women's knee-length dress in a classic tartan check pattern with a fitted waist. Smart enough for the office and relaxed enough for brunch or a day out. Soft polyester-viscose blend; sizes XS to XL."
+    },
+    {
+      "category": "Fashion",
+      "name": "Black Evening Gown",
+      "price": 3499,
+      "stock": 7,
+      "image_url": "https://cdn.dummyjson.com/product-images/womens-dresses/black-women%27s-gown/thumbnail.webp",
+      "description": "Elegant floor-length black gown with a flattering silhouette for weddings, receptions, cocktail parties and formal dinners. Flowing fabric that moves beautifully and a concealed back zip. Sizes XS to XL; dry clean only."
+    },
+    {
+      "category": "Fashion",
+      "name": "Grey Casual Midi Dress",
+      "price": 1199,
+      "stock": 22,
+      "image_url": "https://cdn.dummyjson.com/product-images/tops/gray-dress/thumbnail.webp",
+      "description": "Simple and comfortable grey midi dress in a soft stretch knit. An easy everyday outfit for work, travel and shopping that can be dressed up with a jacket or jewellery. Sizes XS to XL; machine washable."
+    },
+    {
+      "category": "Footwear",
+      "name": "Red and Black High-Top Sneakers",
+      "price": 5999,
+      "stock": 13,
+      "image_url": "https://cdn.dummyjson.com/product-images/mens-shoes/nike-air-jordan-1-red-and-black/thumbnail.webp",
+      "description": "Bold high-top sneakers in red, black and white leather with ankle support and a cushioned sole. A streetwear favourite for casual outings, college and basketball-inspired looks. Men's UK sizes 6 to 11."
+    },
+    {
+      "category": "Footwear",
+      "name": "Off-White Sports Sneakers",
+      "price": 2799,
+      "stock": 26,
+      "image_url": "https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-%26-red/thumbnail.webp",
+      "description": "Lightweight off-white and red sneakers with breathable mesh and a flexible rubber sole. Comfortable for walking, gym sessions, light running and daily wear. Men's UK sizes 6 to 11."
+    },
+    {
+      "category": "Footwear",
+      "name": "Women's Block Heel Pumps",
+      "price": 2499,
+      "stock": 14,
+      "image_url": "https://cdn.dummyjson.com/product-images/womens-shoes/calvin-klein-heel-shoes/thumbnail.webp",
+      "description": "Classic closed-toe pumps with a stable 2.5-inch block heel and padded insole. Comfortable enough for long office days and elegant for parties and formal events. Women's UK sizes 3 to 8."
+    },
+    {
+      "category": "Footwear",
+      "name": "Golden Party Heels",
+      "price": 1999,
+      "stock": 10,
+      "image_url": "https://cdn.dummyjson.com/product-images/womens-shoes/golden-shoes-woman/thumbnail.webp",
+      "description": "Shimmering gold heels that complement sarees, lehengas and evening dresses. Ideal for weddings, festivals like Diwali and celebrations. Cushioned footbed for comfort through long events. Women's UK sizes 3 to 8."
+    },
+    {
+      "category": "Footwear",
+      "name": "Women's Red Casual Shoes",
+      "price": 1599,
+      "stock": 19,
+      "image_url": "https://cdn.dummyjson.com/product-images/womens-shoes/red-shoes/thumbnail.webp",
+      "description": "Bright red slip-on shoes with a soft lining and lightweight sole. Easy to wear for shopping, travel and everyday errands. Women's UK sizes 3 to 8."
+    },
+    {
+      "category": "Footwear",
+      "name": "Comfort Home Slippers",
+      "price": 499,
+      "stock": 60,
+      "image_url": "https://cdn.dummyjson.com/product-images/womens-shoes/black-%26-brown-slipper/thumbnail.webp",
+      "description": "Soft black and brown slippers with an anti-slip sole and cushioned footbed. Comfortable for wearing around the house, on the balcony or for quick trips outside. Unisex sizes UK 4 to 10."
+    },
+    {
+      "category": "Beauty & Personal Care",
+      "name": "Volumising Mascara",
+      "price": 349,
+      "stock": 50,
+      "image_url": "https://cdn.dummyjson.com/product-images/beauty/essence-mascara-lash-princess/thumbnail.webp",
+      "description": "Black mascara that lengthens and adds volume to lashes without clumping. Smudge-resistant formula lasts all day through heat and humidity. Easy to remove with warm water and a makeup remover."
+    },
+    {
+      "category": "Beauty & Personal Care",
+      "name": "Eyeshadow Palette with Mirror",
+      "price": 899,
+      "stock": 23,
+      "image_url": "https://cdn.dummyjson.com/product-images/beauty/eyeshadow-palette-with-mirror/thumbnail.webp",
+      "description": "Compact palette of matte and shimmer eyeshadow shades, from everyday nudes to bold party colours. Highly pigmented and blendable, with a built-in mirror for touch-ups on the go. Great for festive and bridal makeup looks."
+    },
+    {
+      "category": "Beauty & Personal Care",
+      "name": "Matte Red Lipstick",
+      "price": 499,
+      "stock": 35,
+      "image_url": "https://cdn.dummyjson.com/product-images/beauty/red-lipstick/thumbnail.webp",
+      "description": "Classic red lipstick with a long-lasting matte finish that stays comfortable and does not dry out the lips. Enriched with vitamin E. A signature shade for weddings, parties and everyday confidence."
+    },
+    {
+      "category": "Beauty & Personal Care",
+      "name": "Glossy Red Nail Polish",
+      "price": 199,
+      "stock": 70,
+      "image_url": "https://cdn.dummyjson.com/product-images/beauty/red-nail-polish/thumbnail.webp",
+      "description": "Quick-drying red nail polish with a high-shine glossy finish and chip-resistant formula. Two coats give rich, even colour. Free from harsh chemicals such as formaldehyde and toluene."
+    },
+    {
+      "category": "Beauty & Personal Care",
+      "name": "Translucent Setting Powder",
+      "price": 599,
+      "stock": 28,
+      "image_url": "https://cdn.dummyjson.com/product-images/beauty/powder-canister/thumbnail.webp",
+      "description": "Lightweight loose powder that sets foundation, controls oil and reduces shine for hours. Translucent shade suits all Indian skin tones. Ideal for humid weather and long days."
+    },
+    {
+      "category": "Beauty & Personal Care",
+      "name": "Shea Butter Moisturising Body Wash",
+      "price": 449,
+      "stock": 44,
+      "image_url": "https://cdn.dummyjson.com/product-images/skin-care/olay-ultra-moisture-shea-butter-body-wash/thumbnail.webp",
+      "description": "Creamy body wash with shea butter that cleanses gently and leaves dry skin soft and moisturised. Pleasant, mild fragrance suitable for daily use in all seasons. 500 ml bottle."
+    },
+    {
+      "category": "Beauty & Personal Care",
+      "name": "Men's Body and Face Lotion",
+      "price": 299,
+      "stock": 38,
+      "image_url": "https://cdn.dummyjson.com/product-images/skin-care/vaseline-men-body-and-face-lotion/thumbnail.webp",
+      "description": "Non-greasy, fast-absorbing lotion for men that hydrates the face and body after shaving, showering or sun exposure. Light texture works well in hot weather. 200 ml bottle."
+    },
+    {
+      "category": "Beauty & Personal Care",
+      "name": "Plant-Based Hand Soap",
+      "price": 249,
+      "stock": 52,
+      "image_url": "https://cdn.dummyjson.com/product-images/skin-care/attitude-super-leaves-hand-soap/thumbnail.webp",
+      "description": "Gentle liquid hand wash made with plant-based ingredients and natural leaf extracts. Cleans without drying the skin and is safe for the whole family. Pump bottle for kitchen and bathroom use."
+    },
+    {
+      "category": "Beauty & Personal Care",
+      "name": "Floral Eau de Parfum for Women",
+      "price": 3999,
+      "stock": 11,
+      "image_url": "https://cdn.dummyjson.com/product-images/fragrances/gucci-bloom-eau-de/thumbnail.webp",
+      "description": "Long-lasting women's perfume with notes of jasmine, tuberose and soft musk. Elegant and feminine, suitable for evenings, weddings and gifting. 100 ml spray bottle."
+    },
+    {
+      "category": "Beauty & Personal Care",
+      "name": "Unisex Citrus Eau de Toilette",
+      "price": 2499,
+      "stock": 17,
+      "image_url": "https://cdn.dummyjson.com/product-images/fragrances/calvin-klein-ck-one/thumbnail.webp",
+      "description": "Fresh, clean fragrance with bergamot, green tea and citrus notes that suits both men and women. Light enough for office wear and hot summer days. 100 ml spray bottle."
+    },
+    {
+      "category": "Kitchen",
+      "name": "Non-Stick Frying Pan",
+      "price": 999,
+      "stock": 32,
+      "image_url": "https://cdn.dummyjson.com/product-images/kitchen-accessories/pan/thumbnail.webp",
+      "description": "24 cm non-stick frying pan for dosas, omelettes, parathas and stir-fries with very little oil. Works on gas and induction stoves. Cool-touch handle and easy-clean coating."
+    },
+    {
+      "category": "Kitchen",
+      "name": "Electric Hand Blender",
+      "price": 1799,
+      "stock": 20,
+      "image_url": "https://cdn.dummyjson.com/product-images/kitchen-accessories/hand-blender/thumbnail.webp",
+      "description": "300 W stick blender for making smoothies, lassi, soups, purees and baby food directly in the pot or glass. Stainless steel blades, two speed settings and a detachable shaft for easy cleaning."
+    },
+    {
+      "category": "Kitchen",
+      "name": "Stainless Steel Cooking Pot with Glass Lid",
+      "price": 1499,
+      "stock": 25,
+      "image_url": "https://cdn.dummyjson.com/product-images/kitchen-accessories/silver-pot-with-glass-cap/thumbnail.webp",
+      "description": "3-litre stainless steel pot with a see-through glass lid for cooking dal, rice, curries and pasta. Thick base spreads heat evenly and prevents burning. Suitable for gas and induction cooktops."
+    },
+    {
+      "category": "Kitchen",
+      "name": "Rotating Spice Rack",
+      "price": 899,
+      "stock": 21,
+      "image_url": "https://cdn.dummyjson.com/product-images/kitchen-accessories/spice-rack/thumbnail.webp",
+      "description": "Space-saving spice organiser with jars for turmeric, chilli powder, jeera, garam masala and more. Keeps masalas fresh, within reach and neatly arranged on the kitchen counter."
+    },
+    {
+      "category": "Kitchen",
+      "name": "Stainless Steel Chef's Knife",
+      "price": 699,
+      "stock": 36,
+      "image_url": "https://cdn.dummyjson.com/product-images/kitchen-accessories/knife/thumbnail.webp",
+      "description": "Sharp 8-inch chef's knife for chopping vegetables, onions, herbs, fruit and meat. Rust-resistant stainless steel blade with a comfortable non-slip handle."
+    },
+    {
+      "category": "Kitchen",
+      "name": "Wooden Rolling Pin",
+      "price": 249,
+      "stock": 48,
+      "image_url": "https://cdn.dummyjson.com/product-images/kitchen-accessories/wooden-rolling-pin/thumbnail.webp",
+      "description": "Smooth wooden belan for rolling chapatis, rotis, puris and pizza dough evenly. Comfortable handles and a lightweight, easy-to-clean design for daily use."
+    },
+    {
+      "category": "Kitchen",
+      "name": "Induction Cooktop",
+      "price": 2799,
+      "stock": 0,
+      "image_url": "https://cdn.dummyjson.com/product-images/kitchen-accessories/electric-stove/thumbnail.webp",
+      "description": "2000 W electric induction cooktop with touch controls and preset modes for chapati, rice, curry and milk boiling. Heats quickly, saves gas and is easy to clean. Works with induction-compatible cookware."
+    },
+    {
+      "category": "Home Decor",
+      "name": "Ceramic Plant Pot",
+      "price": 599,
+      "stock": 29,
+      "image_url": "https://cdn.dummyjson.com/product-images/home-decoration/plant-pot/thumbnail.webp",
+      "description": "Minimal ceramic planter with a drainage hole for indoor plants such as money plant, snake plant and succulents. Adds a fresh, natural touch to living rooms, desks and balconies."
+    },
+    {
+      "category": "Sports",
+      "name": "English Willow Cricket Bat",
+      "price": 4999,
+      "stock": 12,
+      "image_url": "https://cdn.dummyjson.com/product-images/sports-accessories/cricket-bat/thumbnail.webp",
+      "description": "Full-size English willow cricket bat for leather-ball cricket, with a thick edge and a big sweet spot for powerful strokes. Cushioned grip and pre-knocked for faster use. Suitable for club and school players."
+    },
+    {
+      "category": "Sports",
+      "name": "Leather Cricket Ball",
+      "price": 599,
+      "stock": 45,
+      "image_url": "https://cdn.dummyjson.com/product-images/sports-accessories/cricket-ball/thumbnail.webp",
+      "description": "Hand-stitched red leather cricket ball for matches and net practice. Holds its shape and seam well, giving good swing and bounce. Standard 156 g weight."
+    },
+    {
+      "category": "Sports",
+      "name": "Cricket Batting Helmet",
+      "price": 2299,
+      "stock": 9,
+      "image_url": "https://cdn.dummyjson.com/product-images/sports-accessories/cricket-helmet/thumbnail.webp",
+      "description": "Protective cricket helmet with a steel grille, padded lining and adjustable fit. Keeps batsmen and close fielders safe against fast bowling. Lightweight and well ventilated for long innings."
+    },
+    {
+      "category": "Sports",
+      "name": "Cricket Stumps Set",
+      "price": 1299,
+      "stock": 15,
+      "image_url": "https://cdn.dummyjson.com/product-images/sports-accessories/cricket-wicket/thumbnail.webp",
+      "description": "Set of wooden stumps and bails with a base stand, so you can play on hard ground, terraces and parking lots as well as grass. Great for gully cricket, coaching and school matches."
+    },
+    {
+      "category": "Sports",
+      "name": "Tennis Balls Pack of 3",
+      "price": 449,
+      "stock": 40,
+      "image_url": "https://cdn.dummyjson.com/product-images/sports-accessories/tennis-ball/thumbnail.webp",
+      "description": "Three pressurised yellow tennis balls with a durable felt cover for consistent bounce on hard and clay courts. Also popular for tennis-ball cricket and playing fetch with dogs."
+    },
+    {
+      "category": "Sports",
+      "name": "Whey Protein Powder 1 kg",
+      "price": 2999,
+      "stock": 20,
+      "image_url": "https://cdn.dummyjson.com/product-images/groceries/protein-powder/thumbnail.webp",
+      "description": "Chocolate-flavoured whey protein with 24 g protein per scoop to support muscle recovery after gym workouts and sports. Mixes easily with milk or water. 1 kg tub, about 30 servings.",
+      "return_eligibility": "non_returnable",
+      "return_window_days": 0,
+      "allowed_resolutions": [],
+      "return_policy": "Food and nutrition supplements can't be returned once delivered. If the seal is broken on arrival or you received the wrong item, contact support for a manual review."
+    },
+    {
+      "category": "Accessories",
+      "name": "Women's Leather Shoulder Bag",
+      "price": 2799,
+      "stock": 14,
+      "image_url": "https://cdn.dummyjson.com/product-images/womens-bags/heshe-women%27s-leather-bag/thumbnail.webp",
+      "description": "Spacious leather shoulder bag with multiple compartments for a laptop sleeve, phone, wallet and daily essentials. Sturdy zip closure and adjustable strap; ideal for office and travel."
+    },
+    {
+      "category": "Accessories",
+      "name": "Blue Structured Handbag",
+      "price": 1999,
+      "stock": 18,
+      "image_url": "https://cdn.dummyjson.com/product-images/womens-bags/blue-women%27s-handbag/thumbnail.webp",
+      "description": "Stylish blue handbag with a structured shape, top handles and a detachable shoulder strap. Fits a phone, wallet, sunglasses and makeup; smart for work, shopping and evenings out."
+    },
+    {
+      "category": "Accessories",
+      "name": "Green Crystal Drop Earrings",
+      "price": 899,
+      "stock": 22,
+      "image_url": "https://cdn.dummyjson.com/product-images/womens-jewellery/green-crystal-earring/thumbnail.webp",
+      "description": "Sparkling emerald-green crystal drop earrings with a gold-tone finish. Lightweight and elegant for weddings, festive wear and parties. Nickel-free hooks for sensitive ears.",
+      "return_eligibility": "defects_only",
+      "return_window_days": 7,
+      "return_policy": "For hygiene reasons, earrings can't be returned once worn or opened. If they arrive damaged, defective or wrong, report it within 7 days of delivery with photos."
+    },
+    {
+      "category": "Accessories",
+      "name": "Tropical Statement Earrings",
+      "price": 649,
+      "stock": 25,
+      "image_url": "https://cdn.dummyjson.com/product-images/womens-jewellery/tropical-earring/thumbnail.webp",
+      "description": "Colourful tropical-themed statement earrings that brighten up casual and holiday outfits. Lightweight design that is comfortable to wear all day at the beach, brunch or parties.",
+      "return_eligibility": "defects_only",
+      "return_window_days": 7,
+      "return_policy": "For hygiene reasons, earrings can't be returned once worn or opened. If they arrive damaged, defective or wrong, report it within 7 days of delivery with photos."
+    },
+    {
+      "category": "Accessories",
+      "name": "Women's Gold-Tone Wrist Watch",
+      "price": 2299,
+      "stock": 16,
+      "image_url": "https://cdn.dummyjson.com/product-images/womens-watches/watch-gold-for-women/thumbnail.webp",
+      "description": "Elegant analogue watch with a gold-tone metal strap and minimal dial. Water resistant for daily wear. A graceful accessory for office, festive occasions and gifting."
+    },
+    {
+      "category": "Accessories",
+      "name": "Black Square Sunglasses",
+      "price": 999,
+      "stock": 33,
+      "image_url": "https://cdn.dummyjson.com/product-images/sunglasses/black-sun-glasses/thumbnail.webp",
+      "description": "Bold black square-frame sunglasses with UV400 lenses to protect your eyes from harsh sunlight. Lightweight frame suitable for driving, bike rides and beach trips. Comes with a protective case."
+    },
+    {
+      "category": "Accessories",
+      "name": "Magnetic Silicone Phone Case",
+      "price": 799,
+      "stock": 42,
+      "image_url": "https://cdn.dummyjson.com/product-images/mobile-accessories/iphone-12-silicone-case-with-magsafe-plum/thumbnail.webp",
+      "description": "Soft-touch silicone phone case in plum with a microfibre lining and built-in magnets for wireless chargers and magnetic power banks. Protects against scratches and everyday drops."
+    },
+    {
+      "category": "Books & Stationery",
+      "name": "Atomic Habits by James Clear",
+      "price": 499,
+      "stock": 35,
+      "image_url": "https://covers.openlibrary.org/b/isbn/9780735211292-M.jpg",
+      "description": "Bestselling self-help book on building good habits and breaking bad ones through tiny changes that add up over time. Practical strategies for productivity, fitness, studying and personal growth. Paperback, English."
+    },
+    {
+      "category": "Books & Stationery",
+      "name": "The Psychology of Money by Morgan Housel",
+      "price": 399,
+      "stock": 30,
+      "image_url": "https://covers.openlibrary.org/b/isbn/9780857197689-M.jpg",
+      "description": "Short, readable stories about how people think about wealth, saving, investing and greed. A popular personal finance book for beginners and young professionals. Paperback, English."
+    },
+    {
+      "category": "Books & Stationery",
+      "name": "Ikigai: The Japanese Secret to a Long and Happy Life",
+      "price": 449,
+      "stock": 28,
+      "image_url": "https://covers.openlibrary.org/b/isbn/9781786330895-M.jpg",
+      "description": "Gentle guide to finding purpose, happiness and balance, inspired by the long-lived people of Okinawa. A thoughtful gift and an easy read for anyone seeking motivation and wellbeing. Hardcover, English."
+    },
+    {
+      "category": "Books & Stationery",
+      "name": "Wings of Fire by A. P. J. Abdul Kalam",
+      "price": 349,
+      "stock": 40,
+      "image_url": "https://covers.openlibrary.org/b/isbn/9788173711466-M.jpg",
+      "description": "Inspiring autobiography of India's Missile Man and former President, from his childhood in Rameswaram to leading the country's space and defence programmes. A favourite for students and young readers. Paperback, English."
+    },
+    {
+      "category": "Books & Stationery",
+      "name": "The Alchemist by Paulo Coelho",
+      "price": 299,
+      "stock": 45,
+      "image_url": "https://covers.openlibrary.org/b/isbn/9780062315007-M.jpg",
+      "description": "Much-loved novel about a shepherd boy who travels from Spain to Egypt in search of treasure and discovers the importance of following his dreams. A short, uplifting fable for readers of all ages. Paperback, English."
+    },
+    {
+      "category": "Books & Stationery",
+      "name": "Sapiens by Yuval Noah Harari",
+      "price": 599,
+      "stock": 3,
+      "image_url": "https://covers.openlibrary.org/b/isbn/9780099590088-M.jpg",
+      "description": "Popular non-fiction book that tells the history of humankind, from early humans to the modern world of money, empires and science. Thought-provoking reading for history and big-ideas fans. Paperback, English."
+    },
+    {
+      "category": "Books & Stationery",
+      "name": "Life's Amazing Secrets by Gaur Gopal Das",
+      "price": 299,
+      "stock": 25,
+      "image_url": "https://covers.openlibrary.org/b/isbn/9780143442295-M.jpg",
+      "description": "Practical life lessons on balance, relationships, gratitude and purpose from a popular Indian life coach and monk. Easy-to-read advice for students and working professionals. Paperback, English."
+    }
+  ]
+}

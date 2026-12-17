@@ -4,7 +4,10 @@ import pytest
 
 from app.config import settings
 
-EDITABLE = ["name", "description", "price", "category_id", "image_url", "stock"]
+EDITABLE = [
+    "name", "description", "price", "category_id", "image_url", "stock",
+    "return_eligibility", "return_window_days", "return_policy", "allowed_resolutions",
+]
 
 
 def body_of(product, **changes):
@@ -101,7 +104,7 @@ def test_invalid_input_is_rejected(client, admin, product, change):
 
 
 def test_unknown_category_is_rejected(client, admin, product):
-    body = body_of(product, category_id=str(uuid4()))
+    body = body_of(product, name="Zyxtest Mug", category_id=str(uuid4()))
     assert client.post("/api/products", json=body, headers=admin).status_code == 400
     response = client.put(f"/api/products/{product['id']}", json=body, headers=admin)
     assert response.status_code == 400
@@ -125,3 +128,51 @@ def test_writes_are_blocked_when_no_admin_key_is_configured(client, product, mon
     monkeypatch.setattr(settings, "admin_api_key", "")
     url = f"/api/products/{product['id']}"
     assert client.delete(url, headers={"X-Admin-Key": ""}).status_code == 503
+
+
+def test_new_products_get_a_default_return_policy(product):
+    assert product["return_eligibility"] == "returnable"
+    assert product["return_window_days"] == 7
+    assert product["allowed_resolutions"] == ["refund", "replacement"]
+
+
+def test_return_policy_can_be_changed(client, admin, product):
+    policy = {
+        "return_eligibility": "defects_only",
+        "return_window_days": 15,
+        "return_policy": "Only damaged items.",
+        "allowed_resolutions": ["replacement"],
+    }
+    url = f"/api/products/{product['id']}"
+    assert client.put(url, json=body_of(product, **policy), headers=admin).status_code == 200
+    assert client.get(url).json() | policy == client.get(url).json()
+
+
+@pytest.mark.parametrize(
+    "policy",
+    [
+        {"return_eligibility": "sometimes"},
+        {"return_window_days": 91},
+        {"return_window_days": -1},
+        {"allowed_resolutions": ["store_credit"]},
+        {"allowed_resolutions": []},  # Returnable, but nothing to offer.
+    ],
+)
+def test_invalid_return_policy_is_rejected(client, admin, product, policy):
+    url = f"/api/products/{product['id']}"
+    assert client.put(url, json=body_of(product, **policy), headers=admin).status_code == 422
+
+
+def test_non_returnable_product_needs_no_resolution(client, admin, product):
+    body = body_of(product, return_eligibility="non_returnable", allowed_resolutions=[])
+    url = f"/api/products/{product['id']}"
+    assert client.put(url, json=body, headers=admin).status_code == 200
+
+
+def test_duplicate_names_are_rejected(client, admin, product):
+    copy = body_of(product, name="ZYXTEST kettle")  # Same name, different case.
+    response = client.post("/api/products", json=copy, headers=admin)
+    assert response.status_code == 409
+    other = client.post("/api/products", json=body_of(product, name="Zyxtest Mug"), headers=admin)
+    url = f"/api/products/{other.json()['id']}"
+    assert client.put(url, json=copy, headers=admin).status_code == 409
