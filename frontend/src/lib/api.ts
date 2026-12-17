@@ -3,7 +3,14 @@ import type {
   ChatMessage,
   ChatReply,
   Product,
+  CheckoutConfig,
+  DeliveryDetails,
+  Order,
+  PaymentMethod,
   ProductInput,
+  Quote,
+  QuoteProblem,
+  SavedAddress,
   User,
 } from "./types";
 
@@ -14,30 +21,39 @@ const baseUrl =
     ? (process.env.BACKEND_URL ?? "http://127.0.0.1:8000")
     : "";
 
+/** What the backend sends with some refusals, e.g. {code: "price_changed", ...}. */
+export type ErrorInfo = { code?: string; message?: string; problems?: QuoteProblem[] };
+
 export class ApiError extends Error {
   /** detail is the backend's own explanation, when it sent one as text. */
   constructor(
     public status: number,
     public detail = "",
+    public info: ErrorInfo = {},
   ) {
     super(`Request failed with status ${status}`);
   }
 }
 
-async function errorDetail(response: Response) {
+async function readError(response: Response) {
   try {
     const body: unknown = await response.json();
     const detail = (body as { detail?: unknown })?.detail;
-    return typeof detail === "string" ? detail : "";
+    if (typeof detail === "string") return new ApiError(response.status, detail);
+    if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+      const info = detail as ErrorInfo;
+      return new ApiError(response.status, info.message ?? "", info);
+    }
   } catch {
-    return "";
+    // Not JSON: the status alone will do.
   }
+  return new ApiError(response.status);
 }
 
 // Every backend call goes through this helper so errors are handled in one place.
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${baseUrl}/api${path}`, options);
-  if (!response.ok) throw new ApiError(response.status, await errorDetail(response));
+  if (!response.ok) throw await readError(response);
   // 204 means success with nothing to return, for example after a delete.
   return response.status === 204 ? (undefined as T) : response.json();
 }
@@ -147,4 +163,56 @@ export function deleteProduct(key: string, id: string) {
     method: "DELETE",
     headers: adminHeaders(key),
   });
+}
+
+// Checkout and orders.
+
+export function getCheckoutConfig() {
+  return request<CheckoutConfig>("/checkout/config");
+}
+
+export type CartLine = { product_id: string; quantity: number };
+
+/** Prices the cart with current database prices. Changes nothing. */
+export function getQuote(items: CartLine[]) {
+  return request<Quote>("/checkout/quote", sendJson("POST", { items }));
+}
+
+export function getSavedAddress() {
+  return request<SavedAddress | null>("/checkout/address", { cache: "no-store" });
+}
+
+export type PlaceOrderResult =
+  | { kind: "placed"; order: Order }
+  | { kind: "payment_failed"; detail: string };
+
+export async function placeOrder(details: {
+  idempotency_key: string;
+  items: CartLine[];
+  delivery: DeliveryDetails;
+  payment: { method: PaymentMethod; simulate: "success" | "failure" };
+  expected_total: number;
+  save_address: boolean;
+}): Promise<PlaceOrderResult> {
+  try {
+    // Send the total as text with two decimals, the way the backend compares it.
+    const body = { ...details, expected_total: details.expected_total.toFixed(2) };
+    return { kind: "placed", order: await request<Order>("/orders", sendJson("POST", body)) };
+  } catch (error) {
+    // 402: the simulated payment failed. Nothing was ordered.
+    if (error instanceof ApiError && error.status === 402) {
+      return { kind: "payment_failed", detail: error.detail };
+    }
+    throw error;
+  }
+}
+
+/** Returns null when there is no such order for this customer. */
+export async function getOrder(id: string) {
+  try {
+    return await request<Order>(`/orders/${encodeURIComponent(id)}`, { cache: "no-store" });
+  } catch (error) {
+    if (error instanceof ApiError && [404, 422].includes(error.status)) return null;
+    throw error;
+  }
 }

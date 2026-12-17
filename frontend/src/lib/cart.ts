@@ -85,3 +85,8 @@ export function limitCartToStock(products: Product[]) {
     if (stock && item.quantity > stock) setQuantity(item.productId, stock);
   }
 }
+
+/** Empties the cart, after an order has been placed. */
+export function clearCart() {
+  saveCart([]);
+}

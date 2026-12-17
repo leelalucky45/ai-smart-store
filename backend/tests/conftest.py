@@ -3,10 +3,12 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
-from app import embeddings
+from app import embeddings, supabase_auth
 from app.config import settings
 from app.database import get_db
 from app.main import app
+from app.routers import auth as auth_routes
+from tests.helpers import FakeSupabase
 
 ADMIN_KEY = "test-admin-key"
 
@@ -92,3 +94,25 @@ def product(client, admin, category):
     response = client.post("/api/products", json=body, headers=admin)
     assert response.status_code == 201, response.text
     return response.json()
+
+
+@pytest.fixture
+def supabase(client, connection, monkeypatch):
+    fake = FakeSupabase(connection)
+    for name in ("sign_in", "get_user", "refresh", "sign_out", "create_user"):
+        monkeypatch.setattr(supabase_auth, name, getattr(fake, name))
+    auth_routes.login_attempts.reset()
+    auth_routes.registrations.reset()
+    return fake
+
+
+@pytest.fixture
+def customer(supabase):
+    supabase.add("zyx-customer@test.invalid")
+    return "zyx-customer@test.invalid"
+
+
+@pytest.fixture
+def admin_account(supabase):
+    supabase.add("zyx-admin@test.invalid", role="admin")
+    return "zyx-admin@test.invalid"

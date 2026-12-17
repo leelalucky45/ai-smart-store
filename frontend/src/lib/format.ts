@@ -24,3 +24,11 @@ export function returnSummary(product: Pick<Product, "return_eligibility" | "ret
       return "Not returnable";
   }
 }
+
+const dateFormat = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" });
+
+/** "17 Dec 2026". Accepts "2026-12-17" or a full timestamp. */
+export function formatDate(value: string) {
+  // A plain date has no time zone, so read it as local midnight, not UTC.
+  return dateFormat.format(new Date(value.length === 10 ? `${value}T00:00:00` : value));
+}

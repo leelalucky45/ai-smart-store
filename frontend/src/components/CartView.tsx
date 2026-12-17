@@ -89,9 +89,15 @@ export default function CartView() {
           </span>
           <span className="font-semibold">{formatPrice(totalCents / 100)}</span>
         </p>
-        <p className="text-sm text-slate-600">
-          This is a demo store, so there is no checkout.
-        </p>
+        <p className="text-sm text-slate-600">Delivery charges are shown at checkout.</p>
+        {count > 0 && (
+          <Link
+            href="/checkout"
+            className="block rounded-lg bg-accent px-5 py-2.5 text-center font-medium text-white hover:bg-accent-dark"
+          >
+            Proceed to checkout
+          </Link>
+        )}
       </section>
     </div>
   );

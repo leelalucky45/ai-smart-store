@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -146,3 +146,171 @@ class ProfileUpdate(BaseModel):
     def check(self):
         self.phone = clean_phone(self.phone)
         return self
+
+
+# Checkout and orders ---------------------------------------------------------------
+# Money is calculated with Decimal on the backend and sent to the browser as numbers.
+
+INDIAN_STATES = (
+    "Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam",
+    "Bihar", "Chandigarh", "Chhattisgarh", "Dadra and Nagar Haveli and Daman and Diu",
+    "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu and Kashmir",
+    "Jharkhand", "Karnataka", "Kerala", "Ladakh", "Lakshadweep", "Madhya Pradesh",
+    "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha",
+    "Puducherry", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana",
+    "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal",
+)
+MAX_QUANTITY = 10  # Of one product in one order.
+MAX_LINES = 20  # Different products in one order.
+
+PaymentMethod = Literal["cod", "upi", "card"]
+
+
+def text(low: int, high: int):
+    """Text with surrounding spaces removed and a length between low and high."""
+    return Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=low, max_length=high)
+    ]
+
+
+class CartLine(BaseModel):
+    product_id: UUID
+    quantity: int = Field(ge=1, le=MAX_QUANTITY)
+
+
+class QuoteRequest(BaseModel):
+    items: list[CartLine] = Field(min_length=1, max_length=MAX_LINES)
+
+
+class QuoteLine(BaseModel):
+    product_id: UUID
+    name: str
+    image_url: str | None
+    unit_price: float
+    quantity: int
+    line_total: float
+    stock: int
+    return_eligibility: ReturnEligibility
+    return_window_days: int
+    return_policy: str
+    allowed_resolutions: list[Resolution]
+
+
+class QuoteProblem(BaseModel):
+    product_id: UUID
+    name: str | None  # None when the product no longer exists.
+    reason: Literal["unavailable", "out_of_stock", "not_enough_stock"]
+    available: int
+
+
+class Quote(BaseModel):
+    """Prices from the database, never from the browser."""
+
+    lines: list[QuoteLine]
+    problems: list[QuoteProblem]
+    subtotal: float
+    delivery_charge: float
+    total: float
+    free_delivery_from: float
+
+
+class DeliveryDetails(BaseModel):
+    customer_name: text(1, 200)
+    email: Email
+    phone: str = Field(max_length=20)
+    address_line1: text(1, 300)
+    address_line2: text(0, 300) = ""
+    city: text(1, 100)
+    state: Literal[INDIAN_STATES]
+    postal_code: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[1-9][0-9]{5}$")]
+
+    @model_validator(mode="after")
+    def check(self):
+        phone = clean_phone(self.phone)
+        if phone is None:
+            raise ValueError("Enter a 10-digit Indian mobile number")
+        self.phone = phone
+        return self
+
+
+class PaymentChoice(BaseModel):
+    """Only the method and the demo outcome. Card numbers, CVVs and UPI PINs are
+    never asked for, so they can never be stored."""
+
+    method: PaymentMethod
+    # For the demo: whether the simulated online payment succeeds. Ignored for COD.
+    simulate: Literal["success", "failure"] = "success"
+
+
+class PlaceOrderRequest(BaseModel):
+    # Made once per checkout attempt by the browser. Sending the same key again
+    # (a double click, a retry after a network error) returns the same order.
+    idempotency_key: UUID
+    items: list[CartLine] = Field(min_length=1, max_length=MAX_LINES)
+    delivery: DeliveryDetails
+    payment: PaymentChoice
+    # The total the customer agreed to. If prices changed since, nothing is charged.
+    expected_total: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    save_address: bool = False
+
+
+class OrderItem(BaseModel):
+    id: UUID
+    product_id: UUID | None
+    product_name: str
+    product_image_url: str | None
+    unit_price: float
+    quantity: int
+    line_total: float
+    return_eligibility: ReturnEligibility
+    return_window_days: int
+    return_policy: str
+    allowed_resolutions: list[Resolution]
+
+
+class Order(BaseModel):
+    id: UUID
+    order_ref: str
+    status: Literal["placed", "confirmed", "shipped", "out_for_delivery", "delivered", "cancelled"]
+    payment_method: PaymentMethod
+    payment_status: str | None
+    payment_ref: str | None
+    subtotal: float
+    delivery_charge: float
+    total: float
+    customer_name: str
+    email: str
+    phone: str
+    address_line1: str
+    address_line2: str
+    city: str
+    state: str
+    postal_code: str
+    expected_delivery_date: date | None
+    delivered_at: datetime | None
+    created_at: datetime
+    items: list[OrderItem]
+
+
+class PaymentFailed(BaseModel):
+    """Returned with status 402 when a simulated online payment fails. No order is made."""
+
+    detail: str
+    payment_ref: str
+
+
+class SavedAddress(BaseModel):
+    full_name: str
+    phone: str
+    line1: str
+    line2: str
+    city: str
+    state: str
+    postal_code: str
+
+
+class CheckoutConfig(BaseModel):
+    states: list[str]
+    delivery_charge: float
+    free_delivery_from: float
+    max_quantity: int
