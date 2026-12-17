@@ -125,9 +125,11 @@ def test_writes_need_the_admin_key(client, product, headers):
 
 
 def test_writes_are_blocked_when_no_admin_key_is_configured(client, product, monkeypatch):
+    # Admin accounts still work without a key, so a key-less request must sign in.
     monkeypatch.setattr(settings, "admin_api_key", "")
     url = f"/api/products/{product['id']}"
-    assert client.delete(url, headers={"X-Admin-Key": ""}).status_code == 503
+    assert client.delete(url, headers={"X-Admin-Key": ""}).status_code == 401
+    assert client.delete(url, headers={"X-Admin-Key": "anything"}).status_code == 503
 
 
 def test_new_products_get_a_default_return_policy(product):

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { setAdminKey } from "@/lib/adminKey";
+import { refreshUser } from "@/lib/session";
 import { ApiError, deleteProduct, getCategories, getProducts } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
 import type { Category, Product } from "@/lib/types";
@@ -52,7 +53,7 @@ export default function ProductManager({ adminKey }: { adminKey: string }) {
       setNotice(`Deleted ${product.name}.`);
     } catch (error) {
       const status = error instanceof ApiError ? error.status : 0;
-      if (status === 401) return setAdminKey("");
+      if (status === 401) return adminKey ? setAdminKey("") : void refreshUser();
       if (status === 403) return setError("Demo mode: changes aren't saved.");
       // 404 means it was already deleted, so reloading the list is enough.
       if (status !== 404) setError(`We couldn't delete ${product.name}. Please try again.`);

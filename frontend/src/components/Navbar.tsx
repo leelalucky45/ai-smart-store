@@ -1,4 +1,5 @@
 import Link from "next/link";
+import AccountLink from "./AccountLink";
 import CartLink from "./CartLink";
 
 export default function Navbar() {
@@ -8,7 +9,10 @@ export default function Navbar() {
         <Link href="/" className="text-lg font-semibold">
           AI Smart Store
         </Link>
-        <CartLink />
+        <div className="flex items-center gap-1">
+          <AccountLink />
+          <CartLink />
+        </div>
       </nav>
     </header>
   );

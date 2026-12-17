@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from app.config import settings
 from app.database import pool
 from app.embeddings import EmbeddingError, embed
-from app.routers import admin, categories, chat, products
+from app.routers import admin, auth, categories, chat, products
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -31,6 +31,7 @@ app.include_router(categories.router)
 app.include_router(products.router)
 app.include_router(chat.router)
 app.include_router(admin.router)
+app.include_router(auth.router)
 
 
 @app.exception_handler(psycopg.OperationalError)

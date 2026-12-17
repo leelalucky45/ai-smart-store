@@ -15,5 +15,15 @@ class Settings(BaseSettings):
     demo_admin_key: str = ""
     groq_api_key: str = ""
 
+    # Supabase Auth. The service role key bypasses all security: backend only.
+    supabase_url: str = ""
+    supabase_anon_key: str = ""
+    supabase_service_role_key: str = ""
+
+    # The demo admin's password is public, so the account is refused unless this
+    # is true. Leave it false on any public deployment.
+    demo_admin_enabled: bool = False
+    demo_admin_email: str = "admin@example.com"
+
 
 settings = Settings()

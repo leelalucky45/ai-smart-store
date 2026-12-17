@@ -18,6 +18,25 @@ cd backend && .venv/bin/python -m scripts.seed_catalogue
 
 Both scripts are safe to run again: nothing is duplicated, and only products without an embedding are embedded.
 
+## Accounts
+
+Sign-in uses Supabase Auth through the backend: tokens live in httpOnly cookies, and each user's role (customer or admin) is stored in the `profiles` table. Create the demo accounts (safe to run again):
+
+```bash
+cd backend && .venv/bin/python -m scripts.seed_auth
+```
+
+| Account  | Email                  | Password         |
+| -------- | ---------------------- | ---------------- |
+| Customer | `customer@example.com` | `CustomerDemo@123` |
+| Admin    | `admin@example.com`    | `AdminDemo@123`    |
+
+These are development credentials. The backend refuses the demo admin unless `DEMO_ADMIN_ENABLED=true`, so leave that unset on public deployments and make a private account an admin instead:
+
+```bash
+cd backend && .venv/bin/python -m scripts.seed_auth --promote you@example.com
+```
+
 ## Update an existing database
 
 Schema changes live in `backend/db/migrations`, numbered in the order they run. Apply the new ones (each is recorded in the `schema_migrations` table and never runs twice):

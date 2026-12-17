@@ -35,3 +35,12 @@ export type ChatReply = {
 
 /** The fields an admin can edit. */
 export type ProductInput = Omit<Product, "id" | "category_name" | "created_at">;
+
+/** The signed-in customer or admin. The role is decided by the backend. */
+export type User = {
+  id: string;
+  email: string;
+  full_name: string;
+  phone: string | null;
+  role: "customer" | "admin";
+};

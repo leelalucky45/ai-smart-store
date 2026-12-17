@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { setAdminKey } from "@/lib/adminKey";
+import { refreshUser } from "@/lib/session";
 import { ApiError, saveProduct } from "@/lib/api";
 import type { Category, Product, Resolution, ReturnEligibility } from "@/lib/types";
 
@@ -67,7 +68,7 @@ export default function ProductForm({
       );
       onSaved(saved);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) return setAdminKey("");
+      if (error instanceof ApiError && error.status === 401) return adminKey ? setAdminKey("") : void refreshUser();
       setError(errorText(error));
       setIsSaving(false);
     }

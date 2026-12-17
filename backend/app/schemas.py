@@ -78,3 +78,71 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     reply: str
     products: list[Product]
+
+
+# Accounts --------------------------------------------------------------------------
+
+Email = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, to_lower=True, max_length=254,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+    ),
+]
+FullName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+
+def clean_phone(phone: str | None) -> str | None:
+    """Accept "+91 98765 43210", "098765-43210" and so on; store "9876543210"."""
+    if phone is None:
+        return None
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    elif len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    if not digits:
+        return None
+    if len(digits) != 10 or digits[0] not in "6789":
+        raise ValueError("Enter a 10-digit Indian mobile number")
+    return digits
+
+
+class CurrentUser(BaseModel):
+    """The signed-in user, as the API returns it."""
+
+    id: UUID
+    email: str
+    full_name: str
+    phone: str | None
+    role: Literal["customer", "admin"]
+
+
+class LoginRequest(BaseModel):
+    email: Email
+    password: str = Field(min_length=1, max_length=72)
+
+
+class RegisterRequest(BaseModel):
+    full_name: Annotated[FullName, StringConstraints(min_length=1)]
+    email: Email
+    # 72 is the most that Supabase's password hashing (bcrypt) can use.
+    password: str = Field(min_length=8, max_length=72)
+    phone: str | None = Field(default=None, max_length=20)
+
+    @model_validator(mode="after")
+    def check(self):
+        if not (any(c.isalpha() for c in self.password) and any(c.isdigit() for c in self.password)):
+            raise ValueError("The password needs at least one letter and one number")
+        self.phone = clean_phone(self.phone)
+        return self
+
+
+class ProfileUpdate(BaseModel):
+    full_name: Annotated[FullName, StringConstraints(min_length=1)]
+    phone: str | None = Field(default=None, max_length=20)
+
+    @model_validator(mode="after")
+    def check(self):
+        self.phone = clean_phone(self.phone)
+        return self

@@ -1,21 +1,46 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { setAdminKey, useAdminKey } from "@/lib/adminKey";
 import { ApiError, checkAdminKey } from "@/lib/api";
+import { useUser } from "@/lib/session";
 import ProductManager from "./ProductManager";
 
 export default function AdminPanel() {
   const adminKey = useAdminKey();
+  const user = useUser();
 
-  if (adminKey === null) {
+  if (adminKey === null || user === undefined) {
     return (
       <p role="status" className="text-slate-600">
         Loading…
       </p>
     );
   }
-  return adminKey ? <ProductManager adminKey={adminKey} /> : <SignIn />;
+  if (adminKey) return <ProductManager adminKey={adminKey} />;
+  // An empty key: requests use the signed-in admin's session instead.
+  if (user?.role === "admin") return <ProductManager adminKey="" />;
+  return (
+    <div className="max-w-md space-y-4">
+      {user ? (
+        <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
+          You&apos;re signed in as {user.email}, which isn&apos;t an admin account.
+        </p>
+      ) : (
+        <p className="text-slate-700">
+          <Link
+            href="/login?next=/admin"
+            className="font-medium text-accent hover:underline"
+          >
+            Sign in with an admin account
+          </Link>
+          , or use an admin key.
+        </p>
+      )}
+      <SignIn />
+    </div>
+  );
 }
 
 function SignIn() {
@@ -43,7 +68,7 @@ function SignIn() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="max-w-md space-y-4 rounded-xl border border-slate-200 bg-white p-6"
+      className="space-y-4 rounded-xl border border-slate-200 bg-white p-6"
     >
       <label className="block space-y-1">
         <span className="font-medium">Admin key</span>

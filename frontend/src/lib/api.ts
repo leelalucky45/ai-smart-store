@@ -4,6 +4,7 @@ import type {
   ChatReply,
   Product,
   ProductInput,
+  User,
 } from "./types";
 
 // In the browser, calls go to this app's /api path, which Next.js forwards to FastAPI
@@ -14,15 +15,29 @@ const baseUrl =
     : "";
 
 export class ApiError extends Error {
-  constructor(public status: number) {
+  /** detail is the backend's own explanation, when it sent one as text. */
+  constructor(
+    public status: number,
+    public detail = "",
+  ) {
     super(`Request failed with status ${status}`);
+  }
+}
+
+async function errorDetail(response: Response) {
+  try {
+    const body: unknown = await response.json();
+    const detail = (body as { detail?: unknown })?.detail;
+    return typeof detail === "string" ? detail : "";
+  } catch {
+    return "";
   }
 }
 
 // Every backend call goes through this helper so errors are handled in one place.
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${baseUrl}/api${path}`, options);
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) throw new ApiError(response.status, await errorDetail(response));
   // 204 means success with nothing to return, for example after a delete.
   return response.status === 204 ? (undefined as T) : response.json();
 }
@@ -64,17 +79,65 @@ export function sendChat(messages: ChatMessage[]) {
   });
 }
 
-// Admin calls. The backend checks the key on every one of them.
+// Accounts. The session is kept in httpOnly cookies that the browser sends with
+// every /api call, so these functions never see or store a token.
+
+function sendJson(method: string, body: unknown): RequestInit {
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
+}
+
+export function login(email: string, password: string) {
+  return request<User>("/auth/login", sendJson("POST", { email, password }));
+}
+
+export function register(details: {
+  full_name: string;
+  email: string;
+  password: string;
+  phone: string | null;
+}) {
+  return request<User>("/auth/register", sendJson("POST", details));
+}
+
+export function logout() {
+  return request<void>("/auth/logout", { method: "POST" });
+}
+
+/** The signed-in user, or null when nobody is signed in. */
+export async function getMe() {
+  try {
+    return await request<User | null>("/auth/session", { cache: "no-store" });
+  } catch (error) {
+    // 403: an account this server refuses, such as a disabled demo admin.
+    if (error instanceof ApiError && error.status === 403) return null;
+    throw error;
+  }
+}
+
+export function updateProfile(details: { full_name: string; phone: string | null }) {
+  return request<User>("/auth/me", sendJson("PATCH", details));
+}
+
+// Admin calls. The backend checks every one of them. An empty key means the
+// admin signed in with their account, so the session cookie is enough.
+
+function adminHeaders(key: string): Record<string, string> {
+  return key ? { "X-Admin-Key": key } : {};
+}
 
 export function checkAdminKey(key: string) {
-  return request<void>("/admin/check", { headers: { "X-Admin-Key": key } });
+  return request<void>("/admin/check", { headers: adminHeaders(key) });
 }
 
 /** Updates the product with this id, or creates a new one when there is no id. */
 export function saveProduct(key: string, product: ProductInput, id?: string) {
   return request<Product>(id ? `/products/${id}` : "/products", {
     method: id ? "PUT" : "POST",
-    headers: { "Content-Type": "application/json", "X-Admin-Key": key },
+    headers: { "Content-Type": "application/json", ...adminHeaders(key) },
     body: JSON.stringify(product),
   });
 }
@@ -82,6 +145,6 @@ export function saveProduct(key: string, product: ProductInput, id?: string) {
 export function deleteProduct(key: string, id: string) {
   return request<void>(`/products/${id}`, {
     method: "DELETE",
-    headers: { "X-Admin-Key": key },
+    headers: adminHeaders(key),
   });
 }

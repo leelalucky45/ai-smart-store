@@ -63,7 +63,8 @@ def client(connection, monkeypatch, fake_model):
 
     with connection.transaction(force_rollback=True):
         app.dependency_overrides[get_db] = get_test_db
-        yield TestClient(app)
+        # https: the session cookies are Secure, so they are never sent over http.
+        yield TestClient(app, base_url="https://testserver")
         app.dependency_overrides.clear()
 
 
