@@ -370,3 +370,94 @@ class CheckoutConfig(BaseModel):
     delivery_charge: float
     free_delivery_from: float
     max_quantity: int
+
+
+# Returns -------------------------------------------------------------------------
+
+ReturnReason = Literal[
+    "damaged", "defective", "wrong_item", "missing_parts", "size_fit",
+    "not_as_described", "quality_issue", "changed_mind", "other",
+]
+
+
+class ReturnProblem(BaseModel):
+    """Why a return isn't allowed, e.g. {"code": "window_closed", "message": "..."}."""
+
+    code: str
+    message: str
+
+
+class ItemEligibility(BaseModel):
+    """Whether one order item can be returned. Worked out by fixed rules, never an LLM."""
+
+    eligible: bool
+    order_id: UUID
+    order_ref: str
+    order_item_id: UUID
+    product_id: UUID | None
+    product_name: str
+    unit_price: float
+    ordered_quantity: int
+    returnable_quantity: int
+    return_eligibility: ReturnEligibility
+    return_window_days: int
+    return_policy: str
+    delivered_at: datetime | None
+    return_deadline: datetime | None
+    days_left: int | None
+    allowed_reasons: list[ReturnReason]
+    allowed_resolutions: list[Resolution]
+    summary: str
+    problems: list[ReturnProblem]
+    # Only when a specific request was checked.
+    quantity: int | None = None
+    reason: str | None = None
+    evidence_required: int | None = None
+    resolution: str | None = None
+    refund_amount: float | None = None
+
+
+class OrderEligibility(BaseModel):
+    order_id: UUID
+    items: list[ItemEligibility]
+
+
+class ReturnCheckRequest(BaseModel):
+    """A return the customer is putting together. Leave out what isn't chosen yet."""
+
+    order_item_id: UUID
+    quantity: int | None = Field(default=None, ge=-1000, le=1000)
+    # Any text is accepted here so an unknown reason gets a clear answer, not a 422.
+    reason: str | None = Field(default=None, max_length=50)
+    comments: str = Field(default="", max_length=2000)
+    evidence_count: int | None = Field(default=None, ge=0, le=100)
+    resolution: str | None = Field(default=None, max_length=50)
+
+
+class ReturnReasonInfo(BaseModel):
+    code: ReturnReason
+    label: str
+    evidence_required: bool
+    comments_required: bool
+    defects_only_allowed: bool
+
+
+class EligibilityType(BaseModel):
+    code: ReturnEligibility
+    label: str
+
+
+class CategoryReturnRule(BaseModel):
+    category: str
+    return_eligibility: ReturnEligibility
+    return_window_days: int
+    products: int
+
+
+class ReturnPolicyOverview(BaseModel):
+    reasons: list[ReturnReasonInfo]
+    eligibility_types: list[EligibilityType]
+    categories: list[CategoryReturnRule]
+    max_images: int
+    max_image_mb: int
+    image_types: list[str]

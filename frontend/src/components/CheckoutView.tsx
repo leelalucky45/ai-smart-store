@@ -527,7 +527,10 @@ function Summary({
       </button>
       <p className="text-xs text-slate-500">
         Return windows start on the delivery date. The policy shown is the one
-        that will apply to this order.
+        that will apply to this order.{" "}
+        <Link href="/returns-policy" target="_blank" className="text-accent hover:underline">
+          Read the return policy
+        </Link>
       </p>
     </section>
   );

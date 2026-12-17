@@ -167,3 +167,62 @@ export type AdminOrderPage = { orders: AdminOrderSummary[]; total: number };
 
 /** next_statuses: the statuses this order can move to now. */
 export type AdminOrder = Order & { next_statuses: OrderStatus[] };
+
+// Returns. Eligibility is decided by fixed backend rules, never by the AI.
+
+export type ReturnReason =
+  | "damaged"
+  | "defective"
+  | "wrong_item"
+  | "missing_parts"
+  | "size_fit"
+  | "not_as_described"
+  | "quality_issue"
+  | "changed_mind"
+  | "other";
+
+/** Whether one order item can be returned, and why not if it can't. */
+export type ItemEligibility = {
+  eligible: boolean;
+  order_id: string;
+  order_ref: string;
+  order_item_id: string;
+  product_id: string | null;
+  product_name: string;
+  unit_price: number;
+  ordered_quantity: number;
+  returnable_quantity: number;
+  return_eligibility: ReturnEligibility;
+  return_window_days: number;
+  return_policy: string;
+  delivered_at: string | null;
+  return_deadline: string | null;
+  days_left: number | null;
+  allowed_reasons: ReturnReason[];
+  allowed_resolutions: Resolution[];
+  /** One sentence for the customer, e.g. "You can return this item until 24 Dec 2026 …". */
+  summary: string;
+  problems: { code: string; message: string }[];
+};
+
+export type OrderEligibility = { order_id: string; items: ItemEligibility[] };
+
+export type ReturnPolicyOverview = {
+  reasons: {
+    code: ReturnReason;
+    label: string;
+    evidence_required: boolean;
+    comments_required: boolean;
+    defects_only_allowed: boolean;
+  }[];
+  eligibility_types: { code: ReturnEligibility; label: string }[];
+  categories: {
+    category: string;
+    return_eligibility: ReturnEligibility;
+    return_window_days: number;
+    products: number;
+  }[];
+  max_images: number;
+  max_image_mb: number;
+  image_types: string[];
+};

@@ -72,6 +72,9 @@ export default async function ProductPage({ params }: Props) {
             {product.return_policy && (
               <p className="mt-1 text-slate-600">{product.return_policy}</p>
             )}
+            <Link href="/returns-policy" className="mt-2 inline-block text-accent hover:underline">
+              How returns work
+            </Link>
           </section>
         </div>
       </article>

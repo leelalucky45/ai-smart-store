@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, getOrder } from "@/lib/api";
+import { ApiError, getOrder, getReturnEligibility } from "@/lib/api";
 import { formatDate, formatPrice, returnSummary } from "@/lib/format";
 import { METHOD_LABELS, STATUS_LABELS, paymentText } from "@/lib/orders";
 import { refreshUser, useUser } from "@/lib/session";
-import type { Order } from "@/lib/types";
+import type { ItemEligibility, Order } from "@/lib/types";
 import ErrorMessage from "./ErrorMessage";
 import OrderTracking from "./OrderTracking";
 import ProductImage from "./ProductImage";
+import ReturnEligibilityNote from "./ReturnEligibilityNote";
 
 export default function OrderView({ id, justPlaced }: { id: string; justPlaced: boolean }) {
   const user = useUser();
@@ -18,6 +19,8 @@ export default function OrderView({ id, justPlaced }: { id: string; justPlaced: 
   // undefined = loading, null = not found (or not this customer's).
   const [order, setOrder] = useState<Order | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
+  // Return status per order item, once the order is delivered. Empty if it couldn't load.
+  const [returns, setReturns] = useState<Record<string, ItemEligibility>>({});
 
   useEffect(() => {
     if (user === null) router.replace(`/login?next=/orders/${encodeURIComponent(id)}`);
@@ -25,8 +28,15 @@ export default function OrderView({ id, justPlaced }: { id: string; justPlaced: 
 
   const load = useCallback(async () => {
     try {
-      setOrder(await getOrder(id));
+      const found = await getOrder(id);
+      setOrder(found);
       setFailed(false);
+      if (found?.status === "delivered") {
+        // Not essential: without it the items still show their policy.
+        getReturnEligibility(found.id)
+          .then((result) => setReturns(Object.fromEntries(result.items.map((i) => [i.order_item_id, i]))))
+          .catch(() => setReturns({}));
+      }
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return void refreshUser();
       setFailed(true);
@@ -149,6 +159,7 @@ export default function OrderView({ id, justPlaced }: { id: string; justPlaced: 
                   {returnSummary(item)}
                   {item.return_policy && ` · ${item.return_policy}`}
                 </p>
+                {returns[item.id] && <ReturnEligibilityNote item={returns[item.id]} />}
               </div>
               <p className="text-sm font-medium">{formatPrice(item.line_total)}</p>
             </li>
@@ -173,6 +184,9 @@ export default function OrderView({ id, justPlaced }: { id: string; justPlaced: 
       <div className="flex flex-wrap gap-x-6 gap-y-2">
         <Link href="/orders" className="text-accent hover:underline">
           All your orders
+        </Link>
+        <Link href="/returns-policy" className="text-accent hover:underline">
+          Return policy
         </Link>
         <Link href="/" className="text-accent hover:underline">
           Continue shopping

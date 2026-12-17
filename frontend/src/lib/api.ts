@@ -7,11 +7,13 @@ import type {
   Product,
   CheckoutConfig,
   DeliveryDetails,
+  OrderEligibility,
   Order,
   OrderStatus,
   OrderSummary,
   PaymentMethod,
   ProductInput,
+  ReturnPolicyOverview,
   Quote,
   QuoteProblem,
   SavedAddress,
@@ -224,6 +226,18 @@ export async function getOrder(id: string) {
 /** The signed-in customer's orders, newest first. */
 export function getMyOrders() {
   return request<OrderSummary[]>("/orders", { cache: "no-store" });
+}
+
+/** Whether each item of one of your orders can be returned, and until when. */
+export function getReturnEligibility(orderId: string) {
+  return request<OrderEligibility>(`/orders/${encodeURIComponent(orderId)}/return-eligibility`, {
+    cache: "no-store",
+  });
+}
+
+/** The store's return rules: reasons, photo rules and each category's window. */
+export function getReturnPolicy() {
+  return request<ReturnPolicyOverview>("/returns/policy", { cache: "no-store" });
 }
 
 // Admin order management.
