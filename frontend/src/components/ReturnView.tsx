@@ -15,6 +15,7 @@ import { refreshUser, useUser } from "@/lib/session";
 import type { ReturnDetail } from "@/lib/types";
 import ErrorMessage from "./ErrorMessage";
 import ProductImage from "./ProductImage";
+import ReturnInfoForm from "./ReturnInfoForm";
 import { ReturnStatusBadge } from "./ReturnList";
 
 const timeFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
@@ -93,6 +94,18 @@ export default function ReturnView({ id, justSubmitted }: { id: string; justSubm
         )}
       </section>
 
+      {ret.status === "additional_info_required" && <ReturnInfoForm ret={ret} onAnswered={setRet} />}
+
+      {ret.refunds.map((refund) => (
+        <p key={refund.refund_ref} className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-900">
+          Refund <span className="font-mono">{refund.refund_ref}</span> of {formatPrice(refund.amount)}{" "}
+          {refund.status === "completed" && refund.completed_at
+            ? `was completed on ${formatDate(refund.completed_at)}.`
+            : "is being processed."}{" "}
+          This is a demo store: no real money moves.
+        </p>
+      ))}
+
       <section aria-labelledby="history-heading" className="rounded-xl border border-slate-200 bg-white p-6">
         <h2 id="history-heading" className="mb-3 text-lg font-semibold">
           Progress
@@ -100,7 +113,12 @@ export default function ReturnView({ id, justSubmitted }: { id: string; justSubm
         <ol className="space-y-3 border-l-2 border-slate-200 pl-4">
           {ret.history.map((event) => (
             <li key={`${event.to_status}-${event.created_at}`} className="text-sm">
-              <p className="font-medium">{RETURN_STATUS_LABELS[event.to_status]}</p>
+              <p className="font-medium">
+                {RETURN_STATUS_LABELS[event.to_status]}
+                {event.actor === "customer" && event.from_status && (
+                  <span className="font-normal text-slate-600"> · your answer</span>
+                )}
+              </p>
               <p className="text-slate-600">{timeFormat.format(new Date(event.created_at))}</p>
               {event.note && <p className="text-slate-600">{event.note}</p>}
             </li>

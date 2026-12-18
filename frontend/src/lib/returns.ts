@@ -31,7 +31,7 @@ export const RETURN_STATUS_STYLES: Record<ReturnStatus, string> = {
 /** What happens next, in the customer's words. Never promises dates. */
 export const RETURN_STATUS_HELP: Record<ReturnStatus, string> = {
   pending_review: "Our team will review your request and photos. You'll see the decision here.",
-  additional_info_required: "We need more information before we can decide.",
+  additional_info_required: "We need more information before we can decide. Please answer below.",
   approved: "Your return is approved. A pickup will be arranged.",
   rejected: "Your return request was not approved.",
   pickup_scheduled: "A pickup has been scheduled for the item.",

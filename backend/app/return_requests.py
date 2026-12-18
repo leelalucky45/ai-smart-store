@@ -92,7 +92,7 @@ def save_evidence(db, user_id: UUID, order_item_id: UUID, data: bytes) -> dict:
     if facts is None:
         raise HTTPException(404, "Order item not found")
     eligibility = returns.check_item(facts, returns.now_utc())
-    if not eligibility.eligible:
+    if not eligibility.eligible and not waiting_for_more_info(db, user_id, order_item_id):
         raise HTTPException(409, {"code": "not_eligible", "message": eligibility.summary})
 
     counts = db.execute(
@@ -135,6 +135,18 @@ def save_evidence(db, user_id: UUID, order_item_id: UUID, data: bytes) -> dict:
         remove_files([path])  # Don't leave a file that nothing points to.
         raise
     return with_urls([row])[0]
+
+
+def waiting_for_more_info(db, user_id: UUID, order_item_id: UUID) -> bool:
+    """Whether an admin asked for more information about a return of this item.
+    The customer may then upload more photos, though the item is already in a return."""
+    return db.execute(
+        """
+        select 1 from return_requests r join return_items ri on ri.return_request_id = r.id
+        where ri.order_item_id = %s and r.user_id = %s and r.status = 'additional_info_required'
+        """,
+        [order_item_id, user_id],
+    ).fetchone() is not None
 
 
 def list_draft_evidence(db, user_id: UUID, order_item_id: UUID) -> list[dict]:
@@ -341,8 +353,18 @@ def get_return(db, return_id: UUID, user_id: UUID | None = None) -> dict | None:
         " where return_request_id = %s order by created_at",
         [return_id],
     ).fetchall()
+    # Who made each change: the customer, or the store (an admin account or key).
     history = db.execute(
-        "select from_status, to_status, note, created_at from return_status_history"
+        """
+        select h.from_status, h.to_status, h.note, h.created_at,
+               case when h.changed_by = r.user_id then 'customer' else 'store' end as actor
+        from return_status_history h join return_requests r on r.id = h.return_request_id
+        where h.return_request_id = %s order by h.created_at, h.id
+        """,
+        [return_id],
+    ).fetchall()
+    refunds = db.execute(
+        "select refund_ref, amount, status, created_at, completed_at from refunds"
         " where return_request_id = %s order by created_at",
         [return_id],
     ).fetchall()
@@ -361,4 +383,5 @@ def get_return(db, return_id: UUID, user_id: UUID | None = None) -> dict | None:
         "return_policy": snapshot.get("return_policy", ""),
         "evidence": with_urls(evidence),
         "history": history,
+        "refunds": refunds,
     }

@@ -537,6 +537,17 @@ class ReturnStatusEvent(BaseModel):
     to_status: ReturnStatus
     note: str
     created_at: datetime
+    actor: Literal["customer", "store"]
+
+
+class RefundInfo(BaseModel):
+    """A simulated refund. No money moves."""
+
+    refund_ref: str
+    amount: float
+    status: Literal["processing", "completed", "failed"]
+    created_at: datetime
+    completed_at: datetime | None
 
 
 class ReturnSummary(BaseModel):
@@ -566,6 +577,7 @@ class ReturnDetail(ReturnSummary):
     return_policy: str
     evidence: list[Evidence]
     history: list[ReturnStatusEvent]
+    refunds: list[RefundInfo]
 
 
 # The chatbot's return workflow (Phase 17) ---------------------------------------------
@@ -698,3 +710,86 @@ class ChatResponse(BaseModel):
     workflow: WorkflowView | None = None
     # The question needs the customer's account: show a sign-in link.
     login_required: bool = False
+
+
+# Admin return management (Phase 18) ---------------------------------------------------
+
+class ReturnStatusUpdate(BaseModel):
+    status: ReturnStatus
+    # Shown to the customer in the return's history.
+    note: str = Field(default="", max_length=1000)
+    # Required when rejecting; shown to the customer.
+    rejection_reason: str | None = Field(default=None, max_length=1000)
+    # Required when scheduling a pickup.
+    pickup_date: date | None = None
+
+
+class ReturnInfoResponse(BaseModel):
+    """The customer's answer when the store asks for more information."""
+
+    comments: str = Field(default="", max_length=2000)
+    evidence_ids: list[UUID] = Field(default=[], max_length=3)
+
+
+class AdminReturnSummary(ReturnSummary):
+    channel: Literal["form", "chat"]
+    customer_name: str
+    email: str
+
+
+class AdminReturnPage(BaseModel):
+    returns: list[AdminReturnSummary]
+    total: int
+    # How many returns are in each status, for the filter.
+    counts: dict[ReturnStatus, int]
+
+
+class AdminReturnDetail(ReturnDetail):
+    customer_name: str
+    email: str
+    phone: str
+    order_status: OrderStatus
+    payment_method: Literal["cod", "upi", "card"]
+    payment_status: str | None
+    order_total: float
+    ordered_at: datetime
+    # The full eligibility check saved when the request was submitted.
+    eligibility: dict
+    next_statuses: list[ReturnStatus]
+
+
+class AdminPayment(BaseModel):
+    id: UUID
+    transaction_ref: str
+    method: Literal["cod", "upi", "card"]
+    status: str
+    amount: float
+    failure_reason: str | None
+    created_at: datetime
+    order_id: UUID | None
+    order_ref: str | None
+    customer_name: str
+
+
+class AdminPaymentPage(BaseModel):
+    payments: list[AdminPayment]
+    total: int
+
+
+class AdminRefund(BaseModel):
+    id: UUID
+    refund_ref: str
+    amount: float
+    status: Literal["processing", "completed", "failed"]
+    created_at: datetime
+    completed_at: datetime | None
+    return_id: UUID
+    return_ref: str
+    order_ref: str
+    customer_name: str
+    payment_method: Literal["cod", "upi", "card"] | None
+
+
+class AdminRefundPage(BaseModel):
+    refunds: list[AdminRefund]
+    total: int

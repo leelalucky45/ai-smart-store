@@ -16,7 +16,7 @@ const PAGE_SIZE = 25;
 const inputStyle = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
 
 /** Signs out when the key or session is no longer accepted. Returns true if it did. */
-function handleAuthError(error: unknown, adminKey: string) {
+export function handleAuthError(error: unknown, adminKey: string) {
   if (error instanceof ApiError && error.status === 401) {
     if (adminKey) setAdminKey("");
     else void refreshUser();

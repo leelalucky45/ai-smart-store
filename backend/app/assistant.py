@@ -244,7 +244,9 @@ def get_return_status(db, user_id: UUID, return_ref: str | None = None) -> dict:
                 "rejection_reason": r["rejection_reason"],
                 "pickup_date": str(r["pickup_date"]) if r["pickup_date"] else None,
                 "history": [
-                    {"status": RETURN_STATUS_NAMES[h["to_status"]], "on": day(h["created_at"])}
+                    {"status": RETURN_STATUS_NAMES[h["to_status"]], "on": day(h["created_at"]),
+                     # Only the store's notes: the customer's own text is untrusted.
+                     "store_note": h["note"] if h["actor"] == "store" else ""}
                     for h in r["history"]
                 ],
             }

@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
-from app import return_requests, returns
+from app import admin_returns, return_requests, returns
 from app.auth import User
 from app.database import Database
 from app.rate_limit import RateLimiter
@@ -13,6 +13,7 @@ from app.schemas import (
     OrderEligibility,
     ReturnCheckRequest,
     ReturnDetail,
+    ReturnInfoResponse,
     ReturnPolicyOverview,
     ReturnSubmitRequest,
     ReturnSummary,
@@ -128,3 +129,12 @@ def get_return(return_id: UUID, user: User, db: Database):
     if found is None:
         raise HTTPException(404, "Return request not found")
     return found
+
+
+@router.post("/api/returns/{return_id}/respond", response_model=ReturnDetail)
+def respond_to_return(return_id: UUID, body: ReturnInfoResponse, user: User, db: Database):
+    """Answer the store's request for more information: a message, new photos, or both.
+    The return then goes back to review."""
+    submissions.hit(str(user.id))
+    admin_returns.customer_respond(db, user.id, return_id, body.comments, body.evidence_ids)
+    return return_requests.get_return(db, return_id, user.id)

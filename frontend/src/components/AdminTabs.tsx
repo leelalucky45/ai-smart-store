@@ -1,12 +1,17 @@
 "use client";
 
 import { useState, type KeyboardEvent } from "react";
+import { PaymentList, RefundList } from "./AdminFinance";
 import OrderManager from "./OrderManager";
 import ProductManager from "./ProductManager";
+import ReturnManager from "./ReturnManager";
 
 const TABS = [
   { id: "products", label: "Products" },
   { id: "orders", label: "Orders" },
+  { id: "returns", label: "Returns" },
+  { id: "payments", label: "Payments" },
+  { id: "refunds", label: "Refunds" },
 ] as const;
 
 type Tab = (typeof TABS)[number]["id"];
@@ -25,7 +30,7 @@ export default function AdminTabs({ adminKey }: { adminKey: string }) {
 
   return (
     <div className="space-y-6">
-      <div role="tablist" aria-label="Admin sections" className="flex gap-1 border-b border-slate-200">
+      <div role="tablist" aria-label="Admin sections" className="flex gap-1 overflow-x-auto border-b border-slate-200">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -48,11 +53,11 @@ export default function AdminTabs({ adminKey }: { adminKey: string }) {
         ))}
       </div>
       <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        {tab === "products" ? (
-          <ProductManager adminKey={adminKey} />
-        ) : (
-          <OrderManager adminKey={adminKey} />
-        )}
+        {tab === "products" && <ProductManager adminKey={adminKey} />}
+        {tab === "orders" && <OrderManager adminKey={adminKey} />}
+        {tab === "returns" && <ReturnManager adminKey={adminKey} />}
+        {tab === "payments" && <PaymentList adminKey={adminKey} />}
+        {tab === "refunds" && <RefundList adminKey={adminKey} />}
       </div>
     </div>
   );

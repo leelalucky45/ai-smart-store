@@ -1,6 +1,10 @@
 import type {
   AdminOrder,
   AdminOrderPage,
+  AdminPayment,
+  AdminRefund,
+  AdminReturnDetail,
+  AdminReturnPage,
   Category,
   ChatMessage,
   ChatReply,
@@ -14,6 +18,7 @@ import type {
   OrderStatus,
   ReturnChoice,
   ReturnDetail,
+  ReturnStatus,
   ReturnSummary,
   OrderSummary,
   PaymentMethod,
@@ -282,6 +287,11 @@ export async function getMyReturn(id: string) {
   }
 }
 
+/** Answer the store's request for more information about a return. */
+export function respondToReturn(id: string, details: { comments: string; evidence_ids: string[] }) {
+  return request<ReturnDetail>(`/returns/${encodeURIComponent(id)}/respond`, sendJson("POST", details));
+}
+
 /** Photos uploaded for this item that haven't been submitted yet. */
 export function getDraftEvidence(orderItemId: string) {
   return request<Evidence[]>(`/returns/evidence?order_item_id=${encodeURIComponent(orderItemId)}`, {
@@ -343,5 +353,54 @@ export function updateOrderStatus(key: string, id: string, status: OrderStatus, 
     method: "POST",
     headers: { "Content-Type": "application/json", ...adminHeaders(key) },
     body: JSON.stringify({ status, note }),
+  });
+}
+
+// Admin return management, payments and refunds.
+
+export function getAdminReturns(
+  key: string,
+  filters: { status?: ReturnStatus | ""; search?: string; limit: number; offset: number },
+) {
+  const query = new URLSearchParams({ limit: String(filters.limit), offset: String(filters.offset) });
+  if (filters.status) query.set("status", filters.status);
+  if (filters.search) query.set("search", filters.search);
+  return request<AdminReturnPage>(`/admin/returns?${query}`, { cache: "no-store", headers: adminHeaders(key) });
+}
+
+export function getAdminReturn(key: string, id: string) {
+  return request<AdminReturnDetail>(`/admin/returns/${encodeURIComponent(id)}`, {
+    cache: "no-store",
+    headers: adminHeaders(key),
+  });
+}
+
+export function updateReturnStatus(
+  key: string,
+  id: string,
+  change: { status: ReturnStatus; note: string; rejection_reason?: string; pickup_date?: string },
+) {
+  return request<AdminReturnDetail>(`/admin/returns/${encodeURIComponent(id)}/status`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...adminHeaders(key) },
+    body: JSON.stringify(change),
+  });
+}
+
+export function getAdminPayments(key: string, filters: { status?: string; limit: number; offset: number }) {
+  const query = new URLSearchParams({ limit: String(filters.limit), offset: String(filters.offset) });
+  if (filters.status) query.set("status", filters.status);
+  return request<{ payments: AdminPayment[]; total: number }>(`/admin/payments?${query}`, {
+    cache: "no-store",
+    headers: adminHeaders(key),
+  });
+}
+
+export function getAdminRefunds(key: string, filters: { status?: string; limit: number; offset: number }) {
+  const query = new URLSearchParams({ limit: String(filters.limit), offset: String(filters.offset) });
+  if (filters.status) query.set("status", filters.status);
+  return request<{ refunds: AdminRefund[]; total: number }>(`/admin/refunds?${query}`, {
+    cache: "no-store",
+    headers: adminHeaders(key),
   });
 }

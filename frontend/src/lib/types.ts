@@ -315,7 +315,75 @@ export type ReturnDetail = ReturnSummary & {
   return_deadline: string | null;
   return_policy: string;
   evidence: Evidence[];
-  history: { from_status: ReturnStatus | null; to_status: ReturnStatus; note: string; created_at: string }[];
+  history: {
+    from_status: ReturnStatus | null;
+    to_status: ReturnStatus;
+    note: string;
+    created_at: string;
+    /** Who made the change: the customer, or the store's team. */
+    actor: "customer" | "store";
+  }[];
+  /** Simulated refunds: no money moves. */
+  refunds: RefundInfo[];
+};
+
+export type RefundInfo = {
+  refund_ref: string;
+  amount: number;
+  status: "processing" | "completed" | "failed";
+  created_at: string;
+  completed_at: string | null;
+};
+
+// Admin return management.
+
+export type AdminReturnSummary = ReturnSummary & { channel: "form" | "chat"; customer_name: string; email: string };
+
+export type AdminReturnPage = {
+  returns: AdminReturnSummary[];
+  total: number;
+  counts: Partial<Record<ReturnStatus, number>>;
+};
+
+export type AdminReturnDetail = ReturnDetail & {
+  customer_name: string;
+  email: string;
+  phone: string;
+  order_status: OrderStatus;
+  payment_method: PaymentMethod;
+  payment_status: string | null;
+  order_total: number;
+  ordered_at: string;
+  /** The eligibility check saved when the request was submitted. */
+  eligibility: Record<string, unknown>;
+  next_statuses: ReturnStatus[];
+};
+
+export type AdminPayment = {
+  id: string;
+  transaction_ref: string;
+  method: PaymentMethod;
+  status: string;
+  amount: number;
+  failure_reason: string | null;
+  created_at: string;
+  order_id: string | null;
+  order_ref: string | null;
+  customer_name: string;
+};
+
+export type AdminRefund = {
+  id: string;
+  refund_ref: string;
+  amount: number;
+  status: RefundInfo["status"];
+  created_at: string;
+  completed_at: string | null;
+  return_id: string;
+  return_ref: string;
+  order_ref: string;
+  customer_name: string;
+  payment_method: PaymentMethod | null;
 };
 
 /** What the customer is asking for, sent to /returns/check and /returns. */
