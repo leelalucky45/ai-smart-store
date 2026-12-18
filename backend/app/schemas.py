@@ -69,15 +69,20 @@ class ChatMessage(BaseModel):
     ]
 
 
+# The customer's own messages are kept short; the assistant's may be longer.
+MAX_QUESTION_LENGTH = 1000
+
+
 class ChatRequest(BaseModel):
     """The conversation so far, oldest first. The last message is the new question."""
 
     messages: list[ChatMessage] = Field(min_length=1, max_length=10)
 
-
-class ChatResponse(BaseModel):
-    reply: str
-    products: list[Product]
+    @model_validator(mode="after")
+    def short_questions(self):
+        if any(m.role == "user" and len(m.content) > MAX_QUESTION_LENGTH for m in self.messages):
+            raise ValueError(f"Messages can be at most {MAX_QUESTION_LENGTH} characters")
+        return self
 
 
 # Accounts --------------------------------------------------------------------------
@@ -561,3 +566,135 @@ class ReturnDetail(ReturnSummary):
     return_policy: str
     evidence: list[Evidence]
     history: list[ReturnStatusEvent]
+
+
+# The chatbot's return workflow (Phase 17) ---------------------------------------------
+
+WorkflowState = Literal[
+    "IDLE", "SELECT_ORDER", "SELECT_PRODUCT", "CHECK_ELIGIBILITY", "SELECT_REASON",
+    "COLLECT_DETAILS", "UPLOAD_EVIDENCE", "SELECT_RESOLUTION", "CONFIRM_REQUEST", "SUBMITTED",
+]
+WorkflowActionName = Literal[
+    "start", "restart", "cancel", "back_to_orders", "back_to_items", "select_order",
+    "select_item", "quantity", "reason", "answer", "skip_comments", "evidence_done",
+    "resolution", "edit", "confirm",
+]
+
+
+class WorkflowAction(BaseModel):
+    """A button the customer pressed (or text they typed) in the return workflow."""
+
+    action: WorkflowActionName
+    value: str = Field(default="", max_length=2000)
+
+
+class WorkflowOption(BaseModel):
+    action: WorkflowActionName
+    value: str
+    label: str
+
+
+class WorkflowOrderItem(BaseModel):
+    product_name: str
+    product_image_url: str | None
+    quantity: int
+    unit_price: float
+
+
+class WorkflowOrder(BaseModel):
+    id: UUID
+    order_ref: str
+    status: OrderStatus
+    created_at: datetime
+    delivered_at: datetime | None
+    total: float
+    items: list[WorkflowOrderItem]
+
+
+class WorkflowItem(BaseModel):
+    order_item_id: UUID
+    product_name: str
+    product_image_url: str | None
+    quantity: int
+    unit_price: float
+    eligible: bool
+    summary: str
+
+
+class WorkflowQuestion(BaseModel):
+    id: str
+    text: str
+    kind: Literal["yes_no", "choice", "text"]
+
+
+class WorkflowUpload(BaseModel):
+    order_item_id: UUID
+    photos: list[Evidence]
+    required: int
+    max_images: int
+    max_image_mb: int
+    image_types: list[str]
+
+
+class WorkflowSummary(BaseModel):
+    order_ref: str
+    product_name: str
+    quantity: int
+    reason: str
+    answers: list[ReturnAnswer]
+    comments: str
+    photos: list[Evidence]
+    resolution: str
+    refund_amount: float | None
+
+
+class WorkflowSubmitted(BaseModel):
+    id: UUID
+    return_ref: str
+    status: ReturnStatus
+
+
+class WorkflowView(BaseModel):
+    """What the chat shows for the current step. Built by the backend from saved state."""
+
+    state: WorkflowState
+    message: str
+    # Why the last action was refused, if it was.
+    notice: str | None
+    options: list[WorkflowOption]
+    orders: list[WorkflowOrder]
+    items: list[WorkflowItem]
+    question: WorkflowQuestion | None
+    # True when typed text answers the current step (a text question or comments).
+    expects_text: bool
+    upload: WorkflowUpload | None
+    summary: WorkflowSummary | None
+    submitted: WorkflowSubmitted | None
+
+
+class ChatOrderCard(BaseModel):
+    id: UUID
+    order_ref: str
+    status: OrderStatus
+    total: float
+    created_at: datetime
+    delivered_at: datetime | None
+
+
+class ChatReturnCard(BaseModel):
+    id: UUID
+    return_ref: str
+    status: ReturnStatus
+    product_name: str
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    # Cards for what the reply mentions, taken from the database, not from the LLM.
+    products: list[Product]
+    orders: list[ChatOrderCard] = []
+    returns: list[ChatReturnCard] = []
+    # The return workflow's current step, when one is in progress.
+    workflow: WorkflowView | None = None
+    # The question needs the customer's account: show a sign-in link.
+    login_required: bool = False

@@ -31,7 +31,25 @@ export type ChatMessage = {
 export type ChatReply = {
   reply: string;
   products: Product[];
+  /** Cards for the customer's own orders and returns named in the reply (from the database). */
+  orders: ChatOrderCard[];
+  returns: ChatReturnCard[];
+  /** The return workflow's current step, when one is in progress. */
+  workflow: WorkflowView | null;
+  /** The question needs the customer's account. */
+  login_required: boolean;
 };
+
+export type ChatOrderCard = {
+  id: string;
+  order_ref: string;
+  status: OrderStatus;
+  total: number;
+  created_at: string;
+  delivered_at: string | null;
+};
+
+export type ChatReturnCard = { id: string; return_ref: string; status: ReturnStatus; product_name: string };
 
 /** The fields an admin can edit. */
 export type ProductInput = Omit<Product, "id" | "category_name" | "created_at">;
@@ -308,4 +326,84 @@ export type ReturnChoice = {
   comments: string;
   answers: Record<string, string>;
   resolution: Resolution;
+};
+
+// The chatbot's return workflow. Every step is checked by the backend.
+
+export type WorkflowState =
+  | "IDLE"
+  | "SELECT_ORDER"
+  | "SELECT_PRODUCT"
+  | "CHECK_ELIGIBILITY"
+  | "SELECT_REASON"
+  | "COLLECT_DETAILS"
+  | "UPLOAD_EVIDENCE"
+  | "SELECT_RESOLUTION"
+  | "CONFIRM_REQUEST"
+  | "SUBMITTED";
+
+export type WorkflowActionName =
+  | "start"
+  | "restart"
+  | "cancel"
+  | "back_to_orders"
+  | "back_to_items"
+  | "select_order"
+  | "select_item"
+  | "quantity"
+  | "reason"
+  | "answer"
+  | "skip_comments"
+  | "evidence_done"
+  | "resolution"
+  | "edit"
+  | "confirm";
+
+export type WorkflowOption = { action: WorkflowActionName; value: string; label: string };
+
+export type WorkflowView = {
+  state: WorkflowState;
+  message: string;
+  notice: string | null;
+  options: WorkflowOption[];
+  orders: {
+    id: string;
+    order_ref: string;
+    status: OrderStatus;
+    created_at: string;
+    delivered_at: string | null;
+    total: number;
+    items: { product_name: string; product_image_url: string | null; quantity: number; unit_price: number }[];
+  }[];
+  items: {
+    order_item_id: string;
+    product_name: string;
+    product_image_url: string | null;
+    quantity: number;
+    unit_price: number;
+    eligible: boolean;
+    summary: string;
+  }[];
+  question: { id: string; text: string; kind: "yes_no" | "choice" | "text" } | null;
+  expects_text: boolean;
+  upload: {
+    order_item_id: string;
+    photos: Evidence[];
+    required: number;
+    max_images: number;
+    max_image_mb: number;
+    image_types: string[];
+  } | null;
+  summary: {
+    order_ref: string;
+    product_name: string;
+    quantity: number;
+    reason: string;
+    answers: { id: string; question: string; answer: string }[];
+    comments: string;
+    photos: Evidence[];
+    resolution: string;
+    refund_amount: number | null;
+  } | null;
+  submitted: { id: string; return_ref: string; status: ReturnStatus } | null;
 };

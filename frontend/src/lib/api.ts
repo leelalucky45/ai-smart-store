@@ -23,6 +23,8 @@ import type {
   QuoteProblem,
   SavedAddress,
   User,
+  WorkflowActionName,
+  WorkflowView,
 } from "./types";
 
 // In the browser, calls go to this app's /api path, which Next.js forwards to FastAPI
@@ -104,6 +106,16 @@ export function sendChat(messages: ChatMessage[]) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ messages }),
   });
+}
+
+/** The chatbot's return in progress, so the chat can continue after a refresh. */
+export function getReturnWorkflow() {
+  return request<WorkflowView>("/assistant/return", { cache: "no-store" });
+}
+
+/** One step (a button press) in the chatbot's return workflow. */
+export function sendReturnStep(action: WorkflowActionName, value = "") {
+  return request<WorkflowView>("/assistant/return", sendJson("POST", { action, value }));
 }
 
 // Accounts. The session is kept in httpOnly cookies that the browser sends with

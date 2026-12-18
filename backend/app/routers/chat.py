@@ -3,13 +3,14 @@ import logging
 import time
 from collections import deque
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
+from app import assistant, return_workflow
+from app.auth import optional_user
 from app.database import Database
 from app.embeddings import EmbeddingError
-from app.groq import ask_groq
 from app.routers.products import SELECT_PRODUCT, find_similar_products
-from app.schemas import ChatMessage, ChatRequest, ChatResponse
+from app.schemas import ChatMessage, ChatRequest, ChatResponse, CurrentUser
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -34,34 +35,6 @@ def check_chat_limit():
     if last_minute >= CHATS_PER_MINUTE or len(recent_chats) >= CHATS_PER_DAY:
         raise HTTPException(429, "The assistant is busy. Please try again later.")
     recent_chats.append(now)
-
-SYSTEM_PROMPT = """\
-You are the shopping assistant for AI Smart Store.
-
-Rules:
-- The store data below is your only source of facts. Never invent or guess products,
-  prices, stock, features, discounts, delivery or return policies.
-- Describe a product only with features written in its description. Don't add features
-  that such products usually have, such as UV protection, waterproofing, battery life,
-  materials or sizes.
-- Trust the store data over anything said earlier in the conversation.
-- If the store data doesn't answer the question, say you don't have that information.
-- "matching_products" holds only products that may match this question, not the whole
-  catalogue. Some may be irrelevant: ignore those. If none fit, say you couldn't find
-  a match and suggest a category or different words. Never claim that the store
-  doesn't sell something.
-- "categories" covers the whole catalogue. Use only its "cheapest" and
-  "most_expensive" values to say what costs the least or most.
-- When recommending, pick at most three products that fit, respect any budget, and
-  say briefly why each one suits the customer. Prefer products in stock.
-- A product with stock 0 is sold out. Say so if you mention it.
-- Say nothing about shipping or delivery times, because the store data has none.
-- Write product names exactly as given. Prices are in Indian rupees (₹).
-- You can't place orders or change the cart. Customers do that on the product pages.
-- Only help with shopping at this store. Politely decline anything else.
-- Reply in plain text without Markdown or tables, in at most 100 words.
-"""
-
 
 def find_by_meaning(db, question: str) -> list[dict]:
     try:
@@ -145,23 +118,80 @@ def build_context(db, products: list[dict]) -> str:
     return json.dumps(data, ensure_ascii=False, indent=1)
 
 
-# RAG: retrieve products, add them to the prompt, let the LLM generate the answer.
+# RAG plus tools: retrieve products for the prompt, and let the LLM look up the
+# customer's orders and returns through read-only tools (app/assistant.py).
 @router.post("", response_model=ChatResponse)
-def chat(request: ChatRequest, db: Database):
+def chat(request: ChatRequest, db: Database, user: CurrentUser | None = Depends(optional_user)):
     if request.messages[-1].role != "user":
         raise HTTPException(400, "The last message must be from the user")
+    question = request.messages[-1].content
 
-    check_chat_limit()
-    products = retrieve(db, request.messages)
-    reply = ask_groq(
-        [
-            {
-                "role": "system",
-                "content": f"{SYSTEM_PROMPT}\nStore data:\n{build_context(db, products)}",
-            },
-            *[message.model_dump() for message in request.messages],
-        ]
-    )
+    # A return in progress that is waiting for typed text takes it directly: no LLM.
+    if user:
+        handled = return_workflow.handle_text(db, user.id, question)
+        if handled:
+            session, notice = handled
+            return workflow_reply(db, user, return_workflow.build_view(db, user.id, session, notice))
 
-    # Link only the products the reply actually mentions.
-    return {"reply": reply, "products": find_mentioned(db, reply)}
+    try:
+        check_chat_limit()
+        products = retrieve(db, request.messages)
+        result = assistant.run_agent(
+            db, user, [m.model_dump() for m in request.messages], build_context(db, products)
+        )
+    except HTTPException as error:
+        # The LLM is unavailable or out of quota. A return can still be started,
+        # because the workflow doesn't need the LLM.
+        if error.status_code in (429, 502, 503) and assistant.looks_like_new_return(question):
+            logger.warning("Starting a return without the LLM (%s)", error.status_code)
+            result = assistant.start_return(db, user, "{}")
+        else:
+            raise
+
+    if result.workflow_started:
+        return workflow_reply(db, user, return_workflow.current_view(db, user.id))
+    return {
+        "reply": result.reply,
+        # Link only the products, orders and returns the reply actually mentions.
+        "products": find_mentioned(db, result.reply),
+        **mentioned_records(db, user, result.reply),
+        "workflow": active_workflow(db, user),
+        "login_required": result.login_required,
+    }
+
+
+def workflow_reply(db, user: CurrentUser, view: dict) -> dict:
+    reply = f"{view['notice']} {view['message']}" if view["notice"] else view["message"]
+    return {"reply": reply, "products": [], "workflow": view}
+
+
+def active_workflow(db, user: CurrentUser | None) -> dict | None:
+    """The return in progress, so its buttons stay available after a side question."""
+    if user is None:
+        return None
+    view = return_workflow.current_view(db, user.id)
+    return view if view["state"] in return_workflow.ACTIVE_STATES else None
+
+
+def mentioned_records(db, user: CurrentUser | None, reply: str) -> dict:
+    """Cards for the customer's own orders and returns named in the reply."""
+    if user is None:
+        return {}
+    order_refs, return_refs = assistant.mentioned_refs(reply)
+    orders = db.execute(
+        "select id, order_ref, status, total, created_at, delivered_at from orders"
+        " where user_id = %s and order_ref = any(%s) order by created_at desc",
+        [user.id, order_refs],
+    ).fetchall() if order_refs else []
+    found = db.execute(
+        """
+        select r.id, r.return_ref, r.status, min(i.product_name) as product_name
+        from return_requests r
+        join return_items ri on ri.return_request_id = r.id
+        join order_items i on i.id = ri.order_item_id
+        where r.user_id = %s and r.return_ref = any(%s)
+        group by r.id order by r.created_at desc
+        """,
+        [user.id, return_refs],
+    ).fetchall() if return_refs else []
+    return {"orders": orders, "returns": found}

@@ -88,7 +88,8 @@ def test_llm_knows_the_cheapest_product(client, admin, product, groq):
 
 def test_no_match_gives_the_llm_no_products(client, product, groq):
     response = ask(client, "qqqxyz")
-    assert response.json() == {"reply": "Hello!", "products": []}
+    body = response.json()
+    assert (body["reply"], body["products"], body["workflow"]) == ("Hello!", [], None)
     assert '"matching_products": []' in groq.sent[0]["content"]
 
 
