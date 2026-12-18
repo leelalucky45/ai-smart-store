@@ -160,6 +160,19 @@ export default function OrderView({ id, justPlaced }: { id: string; justPlaced: 
                   {item.return_policy && ` · ${item.return_policy}`}
                 </p>
                 {returns[item.id] && <ReturnEligibilityNote item={returns[item.id]} />}
+                {returns[item.id]?.eligible && (
+                  <Link
+                    href={`/returns/new?order=${encodeURIComponent(order.id)}&item=${encodeURIComponent(item.id)}`}
+                    className="mt-2 inline-block rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-100"
+                  >
+                    Request a return<span className="sr-only"> of {item.product_name}</span>
+                  </Link>
+                )}
+                {returns[item.id]?.problems.some((p) => p.code === "return_in_progress") && (
+                  <Link href="/returns" className="mt-2 inline-block text-xs text-accent hover:underline">
+                    Track your return
+                  </Link>
+                )}
               </div>
               <p className="text-sm font-medium">{formatPrice(item.line_total)}</p>
             </li>
@@ -184,6 +197,9 @@ export default function OrderView({ id, justPlaced }: { id: string; justPlaced: 
       <div className="flex flex-wrap gap-x-6 gap-y-2">
         <Link href="/orders" className="text-accent hover:underline">
           All your orders
+        </Link>
+        <Link href="/returns" className="text-accent hover:underline">
+          Your returns
         </Link>
         <Link href="/returns-policy" className="text-accent hover:underline">
           Return policy

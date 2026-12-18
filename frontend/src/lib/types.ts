@@ -203,6 +203,10 @@ export type ItemEligibility = {
   /** One sentence for the customer, e.g. "You can return this item until 24 Dec 2026 …". */
   summary: string;
   problems: { code: string; message: string }[];
+  /** Filled in only when a specific request was checked. */
+  quantity?: number | null;
+  evidence_required?: number | null;
+  refund_amount?: number | null;
 };
 
 export type OrderEligibility = { order_id: string; items: ItemEligibility[] };
@@ -222,7 +226,86 @@ export type ReturnPolicyOverview = {
     return_window_days: number;
     products: number;
   }[];
+  /** The follow-up questions asked for each reason, in order. */
+  questions: Record<ReturnReason, ReturnQuestion[]>;
   max_images: number;
   max_image_mb: number;
   image_types: string[];
+};
+
+export type ReturnQuestion = {
+  id: string;
+  text: string;
+  kind: "yes_no" | "choice" | "text";
+  options: string[];
+};
+
+/** A photo uploaded as evidence. url is a signed link that expires after a few minutes. */
+export type Evidence = {
+  id: string;
+  content_type: string;
+  size_bytes: number;
+  created_at: string;
+  url: string | null;
+};
+
+export type ReturnStatus =
+  | "pending_review"
+  | "additional_info_required"
+  | "approved"
+  | "rejected"
+  | "pickup_scheduled"
+  | "item_received"
+  | "refund_processing"
+  | "refunded"
+  | "replacement_processing"
+  | "replacement_shipped"
+  | "completed";
+
+export type ReturnItem = {
+  order_item_id: string;
+  product_id: string | null;
+  product_name: string;
+  product_image_url: string | null;
+  quantity: number;
+  unit_price: number;
+};
+
+export type ReturnSummary = {
+  id: string;
+  return_ref: string;
+  status: ReturnStatus;
+  order_id: string;
+  order_ref: string;
+  reason: ReturnReason;
+  resolution: Resolution;
+  refund_amount: number;
+  created_at: string;
+  updated_at: string;
+  items: ReturnItem[];
+};
+
+export type ReturnDetail = ReturnSummary & {
+  comments: string;
+  answers: { id: string; question: string; answer: string }[];
+  channel: "form" | "chat";
+  rejection_reason: string | null;
+  pickup_date: string | null;
+  delivered_at: string | null;
+  /** The eligibility check as it was when the request was submitted. */
+  eligibility_summary: string;
+  return_deadline: string | null;
+  return_policy: string;
+  evidence: Evidence[];
+  history: { from_status: ReturnStatus | null; to_status: ReturnStatus; note: string; created_at: string }[];
+};
+
+/** What the customer is asking for, sent to /returns/check and /returns. */
+export type ReturnChoice = {
+  order_item_id: string;
+  quantity: number;
+  reason: ReturnReason;
+  comments: string;
+  answers: Record<string, string>;
+  resolution: Resolution;
 };

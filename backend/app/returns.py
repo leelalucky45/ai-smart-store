@@ -62,6 +62,93 @@ ELIGIBILITY_NAMES = {
 }
 
 
+# Follow-up questions ------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Question:
+    id: str
+    text: str
+    kind: str  # "yes_no", "choice" or "text"
+    options: tuple[str, ...] = ()
+
+
+YES_NO = ("yes", "no")
+MAX_ANSWER_LENGTH = 500
+
+QUESTIONS = {q.id: q for q in (
+    Question("damaged_on_delivery", "Was the product already damaged when it was delivered?", "yes_no"),
+    Question("problem_details", "What damage or defect did you notice?", "text"),
+    Question("still_usable", "Can the product still be used?", "yes_no"),
+    Question("original_packaging", "Do you still have the original packaging?", "yes_no"),
+    Question("accessories_complete", "Are all accessories still with it?", "yes_no"),
+    Question("missing_items", "Which parts or accessories are missing?", "text"),
+    Question("received_instead", "What product did you receive instead?", "text"),
+    Question("size_ordered", "What size did you order?", "text"),
+    Question("fit_issue", "What is the problem with the fit?", "choice",
+             ("Too small", "Too large", "Too tight", "Too loose", "Other")),
+    Question("used", "Has the product been used or worn?", "yes_no"),
+    Question("tags_attached", "Are the original tags still attached?", "yes_no"),
+    Question("quality_details", "What quality issue did you notice?", "text"),
+    Question("differs_from_description", "Does the product differ from its description?", "yes_no"),
+    Question("how_different", "How is it different from the description?", "text"),
+    Question("unused", "Is the product unused?", "yes_no"),
+    Question("accessories_and_tags", "Are all accessories and tags still with it?", "yes_no"),
+)}
+
+# The questions for each reason, in the order they are asked. "Other" relies on
+# the customer's own comments instead.
+REASON_QUESTIONS = {
+    "damaged": ("damaged_on_delivery", "problem_details", "still_usable",
+                "original_packaging", "accessories_complete"),
+    "defective": ("problem_details", "still_usable", "original_packaging", "accessories_complete"),
+    "wrong_item": ("received_instead", "original_packaging"),
+    "missing_parts": ("missing_items", "original_packaging"),
+    "size_fit": ("size_ordered", "fit_issue", "used", "tags_attached"),
+    "not_as_described": ("how_different", "original_packaging"),
+    "quality_issue": ("quality_details", "differs_from_description"),
+    "changed_mind": ("unused", "original_packaging", "accessories_and_tags"),
+    "other": (),
+}
+
+
+def get_return_questions(reason: str) -> list[Question]:
+    return [QUESTIONS[q] for q in REASON_QUESTIONS.get(reason, ())]
+
+
+def clean_answers(reason: str, answers: dict[str, str]) -> tuple[dict[str, str], list[Problem]]:
+    """Keep only this reason's questions, tidy the answers and report what's wrong.
+
+    Every question for the reason must be answered. Answers to other questions
+    (from a reason the customer chose earlier) are dropped, not refused.
+    """
+    cleaned, problems = {}, []
+    for question in get_return_questions(reason):
+        value = " ".join(str(answers.get(question.id) or "").split())
+        if question.kind == "yes_no":
+            value = value.lower()
+        if not value:
+            problems.append(Problem("answer_required", f"Please answer: {question.text}"))
+        elif question.kind == "yes_no" and value not in YES_NO:
+            problems.append(Problem("invalid_answer", f"Please answer yes or no: {question.text}"))
+        elif question.kind == "choice" and value not in question.options:
+            problems.append(Problem("invalid_answer", f"Please choose an option: {question.text}"))
+        elif len(value) > MAX_ANSWER_LENGTH:
+            problems.append(Problem(
+                "invalid_answer", f"Please keep each answer under {MAX_ANSWER_LENGTH} characters.",
+            ))
+        else:
+            cleaned[question.id] = value
+    return cleaned, problems
+
+
+def next_question(reason: str, answers: dict[str, str]) -> Question | None:
+    """The first question still unanswered, so nothing is asked twice."""
+    for question in get_return_questions(reason):
+        if not str(answers.get(question.id) or "").strip():
+            return question
+    return None
+
+
 def allowed_reasons(return_eligibility: str) -> list[str]:
     if return_eligibility == "returnable":
         return list(REASONS)
@@ -163,6 +250,8 @@ class ReturnChoice:
     comments: str = ""
     evidence_count: int | None = None
     resolution: str | None = None
+    # Answers to the reason's follow-up questions. None = not checked yet.
+    answers: dict[str, str] | None = None
 
 
 def calculate_refund_amount(unit_price: Decimal, quantity: int) -> Decimal:
@@ -291,6 +380,8 @@ def check_choice(result: Eligibility, facts: ItemFacts, choice: ReturnChoice) ->
                     problems.append(Problem(
                         "too_many_images", f"You can upload at most {MAX_EVIDENCE_IMAGES} photos.",
                     ))
+            if choice.answers is not None:
+                problems.extend(clean_answers(choice.reason, choice.answers)[1])
 
     if choice.resolution is not None:
         result.resolution = choice.resolution
@@ -343,9 +434,19 @@ ITEM_FACTS_SELECT = f"""
 def load_item_facts(db, user_id: UUID, order_item_id: UUID, lock: bool = False) -> ItemFacts | None:
     """One of this customer's order items. Someone else's item looks exactly like a
     missing one. lock=True holds the item until the transaction ends (for submitting)."""
+    if lock:
+        # Lock first, then read in a separate statement. A statement that waited for
+        # the lock would still see return requests as they were before it waited,
+        # so two submissions at once could both pass.
+        locked = db.execute(
+            "select 1 from order_items i join orders o on o.id = i.order_id"
+            " where i.id = %s and o.user_id = %s for update of i",
+            [order_item_id, user_id],
+        ).fetchone()
+        if locked is None:
+            return None
     row = db.execute(
-        ITEM_FACTS_SELECT + " where i.id = %s and o.user_id = %s" + (" for update of i" if lock else ""),
-        [order_item_id, user_id],
+        ITEM_FACTS_SELECT + " where i.id = %s and o.user_id = %s", [order_item_id, user_id]
     ).fetchone()
     return ItemFacts(**row) if row else None
 
@@ -407,6 +508,13 @@ def policy_overview(db) -> dict:
         ],
         "eligibility_types": [{"code": c, "label": n} for c, n in ELIGIBILITY_NAMES.items()],
         "categories": categories,
+        "questions": {
+            reason: [
+                {"id": q.id, "text": q.text, "kind": q.kind, "options": list(q.options)}
+                for q in get_return_questions(reason)
+            ]
+            for reason in REASONS
+        },
         "max_images": MAX_EVIDENCE_IMAGES,
         "max_image_mb": MAX_IMAGE_BYTES // (1024 * 1024),
         "image_types": list(IMAGE_TYPES),

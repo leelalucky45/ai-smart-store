@@ -422,6 +422,13 @@ class OrderEligibility(BaseModel):
     items: list[ItemEligibility]
 
 
+# Question id -> answer. Checked against the reason's questions in app/returns.py.
+Answers = Annotated[
+    dict[Annotated[str, StringConstraints(max_length=50)], Annotated[str, StringConstraints(max_length=1000)]],
+    Field(max_length=20),
+]
+
+
 class ReturnCheckRequest(BaseModel):
     """A return the customer is putting together. Leave out what isn't chosen yet."""
 
@@ -432,6 +439,8 @@ class ReturnCheckRequest(BaseModel):
     comments: str = Field(default="", max_length=2000)
     evidence_count: int | None = Field(default=None, ge=0, le=100)
     resolution: str | None = Field(default=None, max_length=50)
+    # Answers to the reason's follow-up questions. Leave out to skip that check.
+    answers: Answers | None = None
 
 
 class ReturnReasonInfo(BaseModel):
@@ -454,10 +463,101 @@ class CategoryReturnRule(BaseModel):
     products: int
 
 
+class ReturnQuestion(BaseModel):
+    id: str
+    text: str
+    kind: Literal["yes_no", "choice", "text"]
+    options: list[str]
+
+
 class ReturnPolicyOverview(BaseModel):
     reasons: list[ReturnReasonInfo]
     eligibility_types: list[EligibilityType]
     categories: list[CategoryReturnRule]
+    # The follow-up questions asked for each reason, in order.
+    questions: dict[ReturnReason, list[ReturnQuestion]]
     max_images: int
     max_image_mb: int
     image_types: list[str]
+
+
+# Return requests (Phase 16) --------------------------------------------------------
+
+ReturnStatus = Literal[
+    "pending_review", "additional_info_required", "approved", "rejected",
+    "pickup_scheduled", "item_received", "refund_processing", "refunded",
+    "replacement_processing", "replacement_shipped", "completed",
+]
+
+
+class Evidence(BaseModel):
+    """An uploaded photo. url is a signed link that expires after a few minutes."""
+
+    id: UUID
+    content_type: str
+    size_bytes: int
+    created_at: datetime
+    url: str | None
+
+
+class ReturnSubmitRequest(BaseModel):
+    # Made once by the browser per return, so a repeated submit finds the same request.
+    idempotency_key: UUID
+    order_item_id: UUID
+    quantity: int = Field(ge=1, le=100)
+    reason: ReturnReason
+    comments: str = Field(default="", max_length=2000)
+    answers: Answers = {}
+    evidence_ids: list[UUID] = Field(default=[], max_length=10)
+    resolution: Resolution
+
+
+class ReturnItem(BaseModel):
+    order_item_id: UUID
+    product_id: UUID | None
+    product_name: str
+    product_image_url: str | None
+    quantity: int
+    unit_price: float
+
+
+class ReturnAnswer(BaseModel):
+    id: str
+    question: str
+    answer: str
+
+
+class ReturnStatusEvent(BaseModel):
+    from_status: ReturnStatus | None
+    to_status: ReturnStatus
+    note: str
+    created_at: datetime
+
+
+class ReturnSummary(BaseModel):
+    id: UUID
+    return_ref: str
+    status: ReturnStatus
+    order_id: UUID
+    order_ref: str
+    reason: ReturnReason
+    resolution: Resolution
+    refund_amount: float
+    created_at: datetime
+    updated_at: datetime
+    items: list[ReturnItem]
+
+
+class ReturnDetail(ReturnSummary):
+    comments: str
+    answers: list[ReturnAnswer]
+    channel: Literal["form", "chat"]
+    rejection_reason: str | None
+    pickup_date: date | None
+    delivered_at: datetime | None
+    # The eligibility check as it was when the request was submitted.
+    eligibility_summary: str
+    return_deadline: datetime | None
+    return_policy: str
+    evidence: list[Evidence]
+    history: list[ReturnStatusEvent]

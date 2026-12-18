@@ -178,3 +178,41 @@ def test_choice_is_not_checked_when_the_item_is_not_returnable():
     result = check_item(facts(order_status="shipped", delivered_at=None), NOW,
                         ReturnChoice(quantity=99, reason="damaged", evidence_count=0))
     assert codes(result) == ["not_delivered"] and result.refund_amount is None
+
+
+# Follow-up questions (Phase 16) ------------------------------------------------------
+
+from app.returns import REASONS, clean_answers, get_return_questions, next_question  # noqa: E402
+
+SIZE_ANSWERS = {"size_ordered": "UK 9", "fit_issue": "Too small", "used": "No", "tags_attached": "yes"}
+
+
+def test_every_reason_has_its_questions():
+    assert [q.id for q in get_return_questions("size_fit")] == list(SIZE_ANSWERS)
+    assert get_return_questions("other") == []
+    assert all(r in REASONS for r in ("damaged", "wrong_item", "changed_mind"))
+
+
+def test_next_question_skips_what_was_answered():
+    assert next_question("size_fit", {}).id == "size_ordered"
+    assert next_question("size_fit", {"size_ordered": "UK 9", "used": "no"}).id == "fit_issue"
+    assert next_question("size_fit", SIZE_ANSWERS) is None
+
+
+def test_answers_are_tidied_and_answers_for_other_reasons_dropped():
+    answers, problems = clean_answers("size_fit", SIZE_ANSWERS | {"received_instead": "A hat"})
+    assert problems == []
+    assert answers == {"size_ordered": "UK 9", "fit_issue": "Too small", "used": "no", "tags_attached": "yes"}
+
+
+def test_missing_and_invalid_answers_are_reported():
+    _, problems = clean_answers("size_fit", {"size_ordered": " ", "fit_issue": "Weird", "used": "maybe"})
+    assert [p.code for p in problems] == ["answer_required", "invalid_answer", "invalid_answer", "answer_required"]
+    assert problems[0].message == "Please answer: What size did you order?"
+
+
+def test_check_item_reports_unanswered_questions():
+    choice = ReturnChoice(quantity=1, reason="size_fit", resolution="refund", answers={})
+    assert "answer_required" in codes(check_item(facts(), NOW, choice))
+    choice.answers = SIZE_ANSWERS
+    assert check_item(facts(), NOW, choice).eligible

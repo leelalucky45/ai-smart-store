@@ -184,6 +184,12 @@ function Profile({ user, onSignOut }: { user: User; onSignOut: () => void }) {
         >
           Your orders
         </Link>
+        <Link
+          href="/returns"
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium hover:bg-slate-100"
+        >
+          Your returns
+        </Link>
         {user.role === "admin" && (
           <Link
             href="/admin"

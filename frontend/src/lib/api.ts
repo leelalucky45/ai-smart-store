@@ -8,8 +8,13 @@ import type {
   CheckoutConfig,
   DeliveryDetails,
   OrderEligibility,
+  Evidence,
+  ItemEligibility,
   Order,
   OrderStatus,
+  ReturnChoice,
+  ReturnDetail,
+  ReturnSummary,
   OrderSummary,
   PaymentMethod,
   ProductInput,
@@ -238,6 +243,65 @@ export function getReturnEligibility(orderId: string) {
 /** The store's return rules: reasons, photo rules and each category's window. */
 export function getReturnPolicy() {
   return request<ReturnPolicyOverview>("/returns/policy", { cache: "no-store" });
+}
+
+// Return requests.
+
+/** Checks a return before submitting. Nothing is saved. */
+export function checkReturn(choice: ReturnChoice & { evidence_count: number }) {
+  return request<ItemEligibility>("/returns/check", sendJson("POST", choice));
+}
+
+export function submitReturn(details: ReturnChoice & { idempotency_key: string; evidence_ids: string[] }) {
+  return request<ReturnDetail>("/returns", sendJson("POST", details));
+}
+
+export function getMyReturns() {
+  return request<ReturnSummary[]>("/returns", { cache: "no-store" });
+}
+
+/** Returns null when there is no such return request for this customer. */
+export async function getMyReturn(id: string) {
+  try {
+    return await request<ReturnDetail>(`/returns/${encodeURIComponent(id)}`, { cache: "no-store" });
+  } catch (error) {
+    if (error instanceof ApiError && [404, 422].includes(error.status)) return null;
+    throw error;
+  }
+}
+
+/** Photos uploaded for this item that haven't been submitted yet. */
+export function getDraftEvidence(orderItemId: string) {
+  return request<Evidence[]>(`/returns/evidence?order_item_id=${encodeURIComponent(orderItemId)}`, {
+    cache: "no-store",
+  });
+}
+
+export function deleteEvidence(id: string) {
+  return request<void>(`/returns/evidence/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+/**
+ * Uploads one photo as the raw request body. Uses XMLHttpRequest because fetch
+ * can't report upload progress. onProgress gets a number from 0 to 1.
+ */
+export function uploadEvidence(orderItemId: string, file: File, onProgress: (done: number) => void) {
+  return new Promise<Evidence>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/returns/evidence?order_item_id=${encodeURIComponent(orderItemId)}`);
+    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded / event.total);
+    };
+    xhr.onload = () => {
+      // Reuse the fetch error handling by wrapping the answer in a Response.
+      const response = new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status });
+      if (xhr.status >= 200 && xhr.status < 300) resolve(response.json());
+      else readError(response).then(reject, reject);
+    };
+    xhr.onerror = () => reject(new ApiError(0, "The upload was interrupted."));
+    xhr.send(file);
+  });
 }
 
 // Admin order management.
