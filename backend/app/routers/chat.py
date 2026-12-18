@@ -1,14 +1,14 @@
 import json
 import logging
-import time
-from collections import deque
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
-from app import assistant, return_workflow
+from app import assistant, groq, return_workflow
 from app.auth import optional_user
+from app.config import settings
 from app.database import Database
 from app.embeddings import EmbeddingError
+from app.rate_limit import RateLimiter, client_address, hit_all
 from app.routers.products import SELECT_PRODUCT, find_similar_products
 from app.schemas import ChatMessage, ChatRequest, ChatResponse, CurrentUser
 
@@ -20,21 +20,51 @@ router = APIRouter(prefix="/api/chat", tags=["chat"])
 # the LLM can ignore products that don't fit.
 MIN_CHAT_SIMILARITY = 0.15
 
-# Shared by all visitors, so nobody can use up the Groq quota. The count is kept in
-# memory: it restarts with the app and assumes one running copy of the backend.
-CHATS_PER_MINUTE = 15
-CHATS_PER_DAY = 500
-recent_chats: deque[float] = deque()
+# Limits on chatting. The counts are kept in memory: they restart with the app and
+# assume one running copy of the backend.
+#
+# Each visitor (a signed-in customer by account, anyone else by network address)
+# has their own limit. Visitors who aren't signed in also share a limit, and may use
+# only part of the daily LLM allowance, so traffic from anonymous scripts can't make
+# the assistant unavailable to signed-in customers.
+BUSY = "The assistant is busy. Please try again later."
+visitor_minute = RateLimiter(8, 60, "You're sending messages quickly. Please wait a minute.")
+visitor_day = RateLimiter(150, 86_400, "You've reached today's limit for the assistant. Please try again tomorrow.")
+everyone_minute = RateLimiter(40, 60, BUSY)
+anonymous_minute = RateLimiter(15, 60, BUSY)
+anonymous_day = RateLimiter(400, 86_400, BUSY)
+ANONYMOUS_LLM_SHARE = 0.6
+CHAT_LIMITERS = (visitor_minute, visitor_day, everyone_minute, anonymous_minute, anonymous_day)
+
+# The browser sends the conversation so far; only its most recent part is used, so a
+# request padded with long made-up history can't cost more than a normal one.
+MAX_HISTORY_CHARACTERS = 6000
 
 
-def check_chat_limit():
-    now = time.monotonic()
-    while recent_chats and now - recent_chats[0] >= 86_400:
-        recent_chats.popleft()
-    last_minute = sum(now - started < 60 for started in recent_chats)
-    if last_minute >= CHATS_PER_MINUTE or len(recent_chats) >= CHATS_PER_DAY:
-        raise HTTPException(429, "The assistant is busy. Please try again later.")
-    recent_chats.append(now)
+def check_chat_limit(user: CurrentUser | None, http: Request) -> None:
+    visitor = f"user:{user.id}" if user else f"address:{client_address(http)}"
+    checks = [(visitor_minute, visitor), (visitor_day, visitor), (everyone_minute, "all")]
+    if user is None:
+        if groq.llm_calls_today() >= settings.llm_daily_limit * ANONYMOUS_LLM_SHARE:
+            raise HTTPException(429, "The assistant is busy. Please sign in to keep chatting.")
+        checks += [(anonymous_minute, "all"), (anonymous_day, "all")]
+    hit_all(checks)
+
+
+def recent_history(messages: list[ChatMessage]) -> list[ChatMessage]:
+    """The latest messages that fit in MAX_HISTORY_CHARACTERS (always the question)."""
+    kept, total = [], 0
+    for message in reversed(messages):
+        total += len(message.content)
+        if kept and total > MAX_HISTORY_CHARACTERS:
+            break
+        kept.append(message)
+    kept.reverse()
+    # The model expects the conversation to start with the customer.
+    while kept and kept[0].role != "user":
+        kept.pop(0)
+    return kept
+
 
 def find_by_meaning(db, question: str) -> list[dict]:
     try:
@@ -121,7 +151,9 @@ def build_context(db, products: list[dict]) -> str:
 # RAG plus tools: retrieve products for the prompt, and let the LLM look up the
 # customer's orders and returns through read-only tools (app/assistant.py).
 @router.post("", response_model=ChatResponse)
-def chat(request: ChatRequest, db: Database, user: CurrentUser | None = Depends(optional_user)):
+def chat(
+    request: ChatRequest, http: Request, db: Database, user: CurrentUser | None = Depends(optional_user)
+):
     if request.messages[-1].role != "user":
         raise HTTPException(400, "The last message must be from the user")
     question = request.messages[-1].content
@@ -134,11 +166,10 @@ def chat(request: ChatRequest, db: Database, user: CurrentUser | None = Depends(
             return workflow_reply(db, user, return_workflow.build_view(db, user.id, session, notice))
 
     try:
-        check_chat_limit()
-        products = retrieve(db, request.messages)
-        result = assistant.run_agent(
-            db, user, [m.model_dump() for m in request.messages], build_context(db, products)
-        )
+        check_chat_limit(user, http)
+        messages = recent_history(request.messages)
+        products = retrieve(db, messages)
+        result = assistant.run_agent(db, user, [m.model_dump() for m in messages], build_context(db, products))
     except HTTPException as error:
         # The LLM is unavailable or out of quota. A return can still be started,
         # because the workflow doesn't need the LLM.

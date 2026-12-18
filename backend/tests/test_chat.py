@@ -1,8 +1,10 @@
 import httpx
 import pytest
 
+from app import groq as groq_module
 from app.config import settings
 from app.routers import chat
+from tests.helpers import login
 
 
 class FakeGroq:
@@ -26,9 +28,15 @@ class FakeGroq:
         )
 
 
+def reset_chat_limits():
+    for limiter in chat.CHAT_LIMITERS:
+        limiter.reset()
+    groq_module.llm_calls.clear()
+
+
 @pytest.fixture(autouse=True)
-def reset_chat_limit():
-    chat.recent_chats.clear()
+def fresh_chat_limits():
+    reset_chat_limits()
 
 
 @pytest.fixture
@@ -140,11 +148,35 @@ def test_invalid_conversations_are_rejected(client, groq):
 
 
 def test_chat_limits(client, groq, monkeypatch):
-    monkeypatch.setattr(chat, "CHATS_PER_MINUTE", 2)
-    assert [ask(client, "hi").status_code for _ in range(3)] == [200, 200, 429]
-    # A minute later chatting works again, until the daily limit is reached.
-    monkeypatch.setattr(chat, "CHATS_PER_DAY", 3)
-    now = chat.time.monotonic()
-    chat.recent_chats.clear()
-    chat.recent_chats.extend([now - 90_000, now - 100, now - 90])
-    assert [ask(client, "hi").status_code for _ in range(2)] == [200, 429]
+    def ask_from(address):
+        body = {"messages": [{"role": "user", "content": "hi"}]}
+        return client.post("/api/chat", json=body, headers={"X-Forwarded-For": address}).status_code
+
+    # Each visitor has their own limit...
+    assert [ask_from("203.0.113.1") for _ in range(9)] == [200] * 8 + [429]
+    assert ask_from("203.0.113.2") == 200
+    # ...and visitors who aren't signed in share one, which leaves the rest for customers.
+    reset_chat_limits()
+    assert {ask_from(f"203.0.113.{n}") for n in range(15)} == {200}
+    assert ask_from("203.0.113.99") == 429
+
+
+def test_signed_in_customers_keep_chatting_when_anonymous_traffic_is_busy(client, groq, customer):
+    body = {"messages": [{"role": "user", "content": "hi"}]}
+    # Visitors who aren't signed in have used their share of today's LLM calls.
+    now = groq_module.time.monotonic()
+    groq_module.llm_calls.extend([now] * int(settings.llm_daily_limit * chat.ANONYMOUS_LLM_SHARE))
+    refused = client.post("/api/chat", json=body)
+    assert refused.status_code == 429 and "sign in" in refused.json()["detail"]
+    login(client, customer)
+    assert client.post("/api/chat", json=body).status_code == 200
+
+
+def test_only_recent_history_is_sent_to_the_llm(client, groq):
+    # Made-up history padded to the most the request allows.
+    response = ask(client, *(["x" * 900, "y" * 3900] * 4), "Which kettle?")
+    assert response.status_code == 200
+    conversation = [m for m in groq.sent if m["role"] != "system"]
+    assert conversation[0]["role"] == "user" and "Which kettle?" in conversation[-1]["content"]
+    assert sum(len(m["content"]) for m in conversation) <= chat.MAX_HISTORY_CHARACTERS + 1000
+    assert len(conversation) < 9

@@ -53,7 +53,8 @@ def llm(monkeypatch):
     fake = ScriptedGroq()
     monkeypatch.setattr(settings, "groq_api_key", "test-key")
     monkeypatch.setattr("app.groq.httpx.post", fake.post)
-    chat.recent_chats.clear()
+    for limiter in chat.CHAT_LIMITERS:
+        limiter.reset()
     groq.llm_calls.clear()
     assistant_routes.actions.reset()
     return fake
@@ -262,7 +263,10 @@ def test_returns_still_start_when_the_llm_is_down(client, delivered, item, llm):
     assert say(client, "What's the status of my return?").status_code == 502
 
 
-def test_daily_llm_limit(client, llm, monkeypatch):
+def test_daily_llm_limit(client, llm, customer, monkeypatch):
+    # Signed in: the whole daily allowance is available (visitors who aren't signed
+    # in may use only part of it; see test_chat.py).
+    login(client, customer)
     monkeypatch.setattr(settings, "llm_daily_limit", 2)
     assert [say(client, "hi").status_code for _ in range(3)] == [200, 200, 429]
     assert "daily limit" in say(client, "hi").json()["detail"]

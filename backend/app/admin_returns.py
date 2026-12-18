@@ -235,17 +235,25 @@ def like(search: str) -> str:
     return "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
-def list_returns(db, status: str | None, search: str, limit: int, offset: int) -> dict:
+def list_returns(
+    db, status: str | None, search: str, limit: int, offset: int, personal_search: bool = True
+) -> dict:
+    """Every return request for the admin page. Without personal_search (the demo
+    key) only return and order references are searched, as for orders."""
     conditions, values = ["true"], []
     if status:
         conditions.append("r.status = %s")
         values.append(status)
     if search:
         pattern = like(search)
-        conditions.append(
-            "(r.return_ref ilike %s or o.order_ref ilike %s or o.email ilike %s or o.customer_name ilike %s)"
-        )
-        values += [pattern] * 4
+        if personal_search:
+            conditions.append(
+                "(r.return_ref ilike %s or o.order_ref ilike %s or o.email ilike %s or o.customer_name ilike %s)"
+            )
+            values += [pattern] * 4
+        else:
+            conditions.append("(r.return_ref ilike %s or o.order_ref ilike %s)")
+            values += [pattern] * 2
     where = " where " + " and ".join(conditions)
     base = " from return_requests r join orders o on o.id = r.order_id" + where
     total = db.execute("select count(*) as n" + base, values).fetchone()["n"]
@@ -331,6 +339,27 @@ def list_refunds(db, status: str | None, limit: int, offset: int) -> dict:
         values + [limit, offset],
     ).fetchall()
     return {"refunds": rows, "total": total}
+
+
+HIDDEN = "Hidden in demo mode"
+
+
+def hide_customer_text(ret: dict) -> dict:
+    """For the demo key: customers' own words (typed answers, comments, replies)
+    can contain phone numbers or addresses, so only fixed choices stay visible."""
+    choices = {
+        q.text: q for q in returns.QUESTIONS.values() if q.kind in ("yes_no", "choice")
+    }
+    return ret | {
+        "comments": HIDDEN if ret["comments"] else "",
+        "answers": [
+            a if a["question"] in choices else a | {"answer": HIDDEN} for a in ret["answers"]
+        ],
+        "history": [
+            h | {"note": HIDDEN} if h["actor"] == "customer" and h["from_status"] else h
+            for h in ret["history"]
+        ],
+    }
 
 
 def hide_personal_details(row: dict) -> dict:

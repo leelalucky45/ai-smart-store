@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
 from app import admin_returns, return_requests, returns
@@ -91,10 +91,13 @@ def draft_evidence(order_item_id: UUID, user: User, db: Database):
 
 
 @router.delete("/api/returns/evidence/{evidence_id}", status_code=204)
-def delete_evidence(evidence_id: UUID, user: User, db: Database):
+def delete_evidence(evidence_id: UUID, user: User, db: Database, background: BackgroundTasks):
     """Remove a photo before submitting. Submitted photos can't be removed."""
-    if not return_requests.delete_draft_evidence(db, user.id, evidence_id):
+    path = return_requests.delete_draft_evidence(db, user.id, evidence_id)
+    if path is None:
         raise HTTPException(404, "Photo not found")
+    # Background tasks run after the response, so after the database change is saved.
+    background.add_task(return_requests.remove_files, [path])
 
 
 # Return requests --------------------------------------------------------------------

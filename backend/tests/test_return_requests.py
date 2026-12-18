@@ -4,9 +4,11 @@ Storage is replaced by an in-memory fake, so no files reach Supabase. Everything
 else is real: the rules, the database and the ownership checks.
 """
 
+import io
 import uuid
 
 import pytest
+from PIL import Image
 
 from app import storage
 from app.routers import returns as return_routes
@@ -15,9 +17,15 @@ from tests.test_order_tracking import DELIVERY_STEPS, move
 from tests.test_orders import order_body, shopper  # noqa: F401 (fixture)
 from tests.test_return_eligibility import delivered  # noqa: F401 (fixture)
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
-JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
-WEBP = b"RIFF\x00\x00\x00\x00WEBPVP8 " + b"\x00" * 64
+def make_image(fmt: str, size=(8, 8), **options) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", size, (200, 30, 30)).save(out, fmt, **options)
+    return out.getvalue()
+
+
+PNG = make_image("PNG")
+JPEG = make_image("JPEG")
+WEBP = make_image("WEBP")
 
 SIZE_ANSWERS = {"size_ordered": "UK 9", "fit_issue": "Too small", "used": "no", "tags_attached": "yes"}
 DAMAGE_ANSWERS = {
@@ -177,6 +185,8 @@ def test_upload_checks_the_real_file_type_and_size(client, item, fake_storage):
     assert upload(client, item, b"<html>not an image</html>", "image/png").status_code == 415
     assert upload(client, item, b"GIF89a" + b"\x00" * 20, "image/gif").status_code == 415
     assert upload(client, item, b"").status_code == 422
+    # A real header with nothing behind it isn't a readable image.
+    assert upload(client, item, b"\x89PNG\r\n\x1a\n" + b"\x00" * 64).status_code == 415
     big = PNG + b"\x00" * (5 * 1024 * 1024)
     assert upload(client, item, big).status_code == 413
     assert fake_storage.files == {}
@@ -263,3 +273,28 @@ def test_returns_are_listed_newest_first(client, connection, admin, shopper, pro
         )
         refs.append(ret["return_ref"])
     assert [r["return_ref"] for r in client.get("/api/returns").json()] == refs[::-1]
+
+
+def test_photos_are_stored_without_hidden_data(client, item, fake_storage):
+    # A phone photo with its location in the EXIF data, and a picture with a web
+    # page appended to it: only clean picture data is kept.
+    exif = Image.Exif()
+    exif[0x010F] = "PhoneMaker"  # Camera make
+    exif[0x8825] = {2: (12.0, 58.0, 0.0), 4: (77.0, 35.0, 0.0)}  # GPS latitude and longitude
+    with_location = make_image("JPEG", exif=exif.tobytes())
+    assert b"PhoneMaker" in with_location
+    disguised = PNG + b"<script>alert(1)</script>"
+
+    for data in (with_location, disguised):
+        assert upload(client, item, data).status_code == 201
+    stored = [data for data, _ in fake_storage.files.values()]
+    assert not any(b"PhoneMaker" in d or b"<script>" in d for d in stored)
+    assert {Image.open(io.BytesIO(d)).format for d in stored} == {"JPEG", "PNG"}
+    assert all(not Image.open(io.BytesIO(d)).getexif() for d in stored)
+
+
+def test_huge_pictures_are_refused(client, item, fake_storage, monkeypatch):
+    # A small file that would unpack into an enormous picture.
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)
+    assert upload(client, item, make_image("PNG", size=(100, 100))).status_code == 415
+    assert fake_storage.files == {}

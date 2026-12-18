@@ -1,6 +1,7 @@
 """Sign-in, registration, sessions and roles. Supabase Auth is replaced by a fake."""
 
 from app.config import settings
+from app.routers import auth as auth_routes
 from tests.helpers import PASSWORD, login
 from tests.test_products import body_of
 
@@ -84,12 +85,27 @@ def test_register_rejects_taken_emails_and_bad_input(client, customer):
         assert client.post("/api/auth/register", json=ok | bad).status_code == 422, bad
 
 
-def test_registration_is_capped(client, supabase):
-    for n in range(30):
+def test_registration_is_limited_per_visitor_and_overall(client, supabase, monkeypatch):
+    def register(n, address):
         body = {"full_name": "Zyx", "email": f"zyx{n}@test.invalid", "password": PASSWORD}
-        assert client.post("/api/auth/register", json=body).status_code == 201
-    body = {"full_name": "Zyx", "email": "zyx-late@test.invalid", "password": PASSWORD}
-    assert client.post("/api/auth/register", json=body).status_code == 429
+        return client.post("/api/auth/register", json=body, headers={"X-Forwarded-For": address}).status_code
+
+    # Five accounts from one network address an hour...
+    assert [register(n, "203.0.113.1") for n in range(6)] == [201] * 5 + [429]
+    # ...and a cap for everyone together, which others can still reach.
+    monkeypatch.setattr(auth_routes.registrations, "limit", 7)
+    assert [register(10 + n, f"203.0.113.{10 + n}") for n in range(3)] == [201, 201, 429]
+
+
+def test_one_visitor_cant_try_passwords_on_many_accounts(client, supabase):
+    def attempt(email, address):
+        body = {"email": email, "password": "Wrong123"}
+        return client.post("/api/auth/login", json=body, headers={"X-Forwarded-For": address}).status_code
+
+    assert {attempt(f"zyx{n}@test.invalid", "198.51.100.7") for n in range(30)} == {401}
+    assert attempt("zyx-next@test.invalid", "198.51.100.7") == 429
+    # Someone else signing in is not affected.
+    assert attempt("zyx-next@test.invalid", "198.51.100.8") == 401
 
 
 def test_update_profile(client, customer):

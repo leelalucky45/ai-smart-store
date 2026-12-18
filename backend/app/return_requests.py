@@ -6,12 +6,14 @@ transaction, just before saving. Every query is limited to the signed-in custome
 own rows, so someone else's order, photo or return looks exactly like a missing one.
 """
 
+import io
 import json
 import logging
 import uuid
 from uuid import UUID
 
 from fastapi import HTTPException
+from PIL import Image, ImageOps, UnidentifiedImageError
 from psycopg.types.json import Jsonb
 
 from app import returns, storage
@@ -37,6 +39,36 @@ def sniff_image(data: bytes) -> str | None:
     if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
     return None
+
+
+# Pillow refuses images bigger than this, so a small file that unpacks into a huge
+# picture (a "decompression bomb") can't use up the server's memory.
+Image.MAX_IMAGE_PIXELS = 40_000_000
+PILLOW_FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
+
+
+def clean_image(data: bytes, content_type: str) -> bytes:
+    """Decode the photo and save a fresh copy. This drops hidden metadata (EXIF data
+    such as the GPS location where the photo was taken) and anything appended to
+    the file, so only real picture data is stored. Phone photos are turned the
+    right way up first, because their rotation lives in that metadata."""
+    unreadable = HTTPException(415, "This photo couldn't be read. Please try another JPEG, PNG or WebP image.")
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            if image.format != PILLOW_FORMATS[content_type]:
+                raise unreadable
+            image.load()
+            upright = ImageOps.exif_transpose(image)
+            if content_type == "image/jpeg" and upright.mode not in ("RGB", "L"):
+                upright = upright.convert("RGB")
+            elif content_type == "image/webp" and upright.mode not in ("RGB", "RGBA"):
+                upright = upright.convert("RGBA")
+            out = io.BytesIO()
+            # No exif= or pnginfo= is passed, so no metadata is written.
+            upright.save(out, PILLOW_FORMATS[content_type], **({"quality": 90} if content_type != "image/png" else {}))
+            return out.getvalue()
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError):
+        raise unreadable
 
 
 def storage_error(error: storage.StorageError) -> HTTPException:
@@ -116,6 +148,7 @@ def save_evidence(db, user_id: UUID, order_item_id: UUID, data: bytes) -> dict:
         })
 
     # A random name: nothing about the customer's file name is kept.
+    data = clean_image(data, content_type)
     path = f"{user_id}/{uuid.uuid4()}.{EXTENSIONS[content_type]}"
     try:
         storage.upload(path, data, content_type)
@@ -162,8 +195,10 @@ def list_draft_evidence(db, user_id: UUID, order_item_id: UUID) -> list[dict]:
     return with_urls(rows)
 
 
-def delete_draft_evidence(db, user_id: UUID, evidence_id: UUID) -> bool:
-    """Remove a photo before it is submitted. Submitted photos stay for the admin."""
+def delete_draft_evidence(db, user_id: UUID, evidence_id: UUID) -> str | None:
+    """Remove a photo's record before it is submitted, and return its file path.
+    Submitted photos stay for the admin. The caller deletes the file once the
+    change is saved, so a failed save never leaves a record without its file."""
     row = db.execute(
         """
         delete from return_evidence
@@ -172,10 +207,7 @@ def delete_draft_evidence(db, user_id: UUID, evidence_id: UUID) -> bool:
         """,
         [evidence_id, user_id],
     ).fetchone()
-    if row is None:
-        return False
-    remove_files([row["storage_path"]])
-    return True
+    return row["storage_path"] if row else None
 
 
 def remove_files(paths: list[str]) -> None:

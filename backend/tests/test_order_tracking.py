@@ -156,6 +156,15 @@ def test_demo_key_reads_without_personal_details_and_changes_nothing(client, mon
     assert client.get(f"/api/orders/{order['id']}").json()["status"] == "placed"
 
 
+def test_demo_key_cant_search_by_email_or_name(client, admin, monkeypatch, order):
+    # Searching by email would reveal hidden emails one letter at a time.
+    monkeypatch.setattr(settings, "demo_admin_key", "demo")
+    demo = {"X-Admin-Key": "demo"}
+    for term in ("zyx-customer@test.invalid", "Zyx Tester"):
+        assert client.get("/api/admin/orders", params={"search": term}, headers=demo).json()["total"] == 0
+        assert client.get("/api/admin/orders", params={"search": term}, headers=admin).json()["total"] >= 1
+
+
 def test_unknown_order_is_not_found(client, admin, supabase):
     missing = {"id": str(uuid.uuid4())}
     assert client.get(f"/api/admin/orders/{missing['id']}", headers=admin).status_code == 404

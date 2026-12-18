@@ -225,3 +225,25 @@ def test_answering_with_a_message_only(client, admin, item):
     assert response.json()["history"][-1]["note"] == "UK 10 please."
     # The admin can approve after the answer.
     assert move(client, admin, ret, "approved").status_code == 200
+
+
+def test_demo_key_sees_no_customer_text_and_cant_search_by_email(client, admin, item, monkeypatch, fake_storage):
+    monkeypatch.setattr(settings, "demo_admin_key", "demo")
+    demo = {"X-Admin-Key": "demo"}
+    ret = submit(client, item, comments="Call me on 9876543210, flat 4B")
+    move(client, admin, ret, "additional_info_required", note="Which size do you need?")
+    client.post(f"/api/returns/{ret['id']}/respond", json={"comments": "UK 10, my number is 9876543210"})
+
+    detail = client.get(f"/api/admin/returns/{ret['id']}", headers=demo).json()
+    text = str(detail)
+    assert "9876543210" not in text and "flat 4B" not in text
+    answers = {a["question"]: a["answer"] for a in detail["answers"]}
+    assert "Hidden in demo mode" in answers.values()  # The typed size...
+    assert "Too small" in answers.values()  # ...but fixed choices stay.
+    # The store's own notes and the first "submitted" step stay readable.
+    assert "Which size do you need?" in text and "Submitted by the customer" in text
+
+    assert client.get("/api/admin/returns", params={"search": "zyx-customer@test.invalid"}, headers=demo).json()["total"] == 0
+    assert client.get("/api/admin/returns", params={"search": ret["return_ref"]}, headers=demo).json()["total"] == 1
+    # The real admin still sees and searches everything.
+    assert "flat 4B" in str(client.get(f"/api/admin/returns/{ret['id']}", headers=admin).json())

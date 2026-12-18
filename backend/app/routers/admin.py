@@ -39,8 +39,8 @@ def list_orders(
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    """Every customer's orders, newest first. Search matches the order reference, name or email."""
-    page = orders.list_all_orders(db, status, search.strip(), limit, offset)
+    """Every customer's orders, newest first. Search matches the order reference, name or email (the demo key: the reference only)."""
+    page = orders.list_all_orders(db, status, search.strip(), limit, offset, personal_search=role == "admin")
     if role == "demo":
         page["orders"] = [orders.hide_personal_details(order) for order in page["orders"]]
     return page
@@ -87,8 +87,10 @@ def list_returns(
     role: Role, db: Database, status: ReturnStatus | None = None,
     search: Search = "", limit: Limit = 25, offset: Offset = 0,
 ):
-    """Every return request, newest first. Search matches return or order reference, name or email."""
-    page = admin_returns.list_returns(db, status, search.strip(), limit, offset)
+    """Every return request, newest first. Search matches return or order reference, name or email (the demo key: references only)."""
+    page = admin_returns.list_returns(
+        db, status, search.strip(), limit, offset, personal_search=role == "admin"
+    )
     if role == "demo":
         page["returns"] = [admin_returns.hide_personal_details(r) for r in page["returns"]]
     return page
@@ -102,7 +104,7 @@ def get_return(return_id: UUID, role: Role, db: Database):
         raise HTTPException(404, "Return request not found")
     if role == "demo":
         # Customers' photos can show their homes or faces: not for the public demo key.
-        found = admin_returns.hide_personal_details(found)
+        found = admin_returns.hide_customer_text(admin_returns.hide_personal_details(found))
         found["evidence"] = [photo | {"url": None} for photo in found["evidence"]]
     return found
 

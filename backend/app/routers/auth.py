@@ -6,7 +6,7 @@ from app.auth import (
     optional_user, set_session_cookies,
 )
 from app.database import Database
-from app.rate_limit import RateLimiter
+from app.rate_limit import RateLimiter, client_address, hit_all
 from app.schemas import CurrentUser, LoginRequest, ProfileUpdate, RegisterRequest
 from app.supabase_auth import AuthError, AuthUser
 
@@ -15,8 +15,12 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 TRY_LATER = "Too many attempts. Please wait a few minutes and try again."
 # Guessing passwords: 10 tries per account every 15 minutes.
 login_attempts = RateLimiter(10, 15 * 60, TRY_LATER)
+# Per network address too, so one visitor can't try a password on many accounts.
+login_attempts_by_address = RateLimiter(30, 15 * 60, TRY_LATER)
 # Accounts are created without email confirmation, so creating them is capped.
-registrations = RateLimiter(30, 3600, "Sign-up is busy. Please try again later.")
+registrations = RateLimiter(100, 3600, "Sign-up is busy. Please try again later.")
+# One visitor can't use up the shared allowance for everyone else.
+registrations_by_address = RateLimiter(5, 3600, "Too many sign-ups from your network. Please try again later.")
 
 
 def as_http(error: AuthError) -> HTTPException:
@@ -24,8 +28,8 @@ def as_http(error: AuthError) -> HTTPException:
 
 
 @router.post("/login", response_model=CurrentUser)
-def login(body: LoginRequest, response: Response, db: Database):
-    login_attempts.hit(body.email)
+def login(body: LoginRequest, request: Request, response: Response, db: Database):
+    hit_all([(login_attempts, body.email), (login_attempts_by_address, client_address(request))])
     try:
         session = supabase_auth.sign_in(body.email, body.password)
     except AuthError as error:
@@ -36,8 +40,8 @@ def login(body: LoginRequest, response: Response, db: Database):
 
 
 @router.post("/register", response_model=CurrentUser, status_code=201)
-def register(body: RegisterRequest, response: Response, db: Database):
-    registrations.hit()
+def register(body: RegisterRequest, request: Request, response: Response, db: Database):
+    hit_all([(registrations_by_address, client_address(request)), (registrations, "all")])
     try:
         # A database trigger creates the profile, always with the customer role.
         user_id = supabase_auth.create_user(body.email, body.password, body.full_name)

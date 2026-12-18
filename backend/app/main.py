@@ -26,7 +26,28 @@ async def lifespan(app: FastAPI):
     pool.close()
 
 
-app = FastAPI(title="AI Smart Store API", lifespan=lifespan)
+docs = settings.show_api_docs
+app = FastAPI(
+    title="AI Smart Store API",
+    lifespan=lifespan,
+    docs_url="/docs" if docs else None,
+    redoc_url="/redoc" if docs else None,
+    openapi_url="/openapi.json" if docs else None,
+)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Responses are JSON for the store's own pages: browsers shouldn't guess other
+    types, frame them, or cache personal data."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if request.url.path.startswith(("/api/auth", "/api/orders", "/api/returns", "/api/admin",
+                                    "/api/checkout", "/api/assistant", "/api/chat")):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
 app.include_router(categories.router)
 app.include_router(products.router)
 app.include_router(chat.router)

@@ -23,6 +23,13 @@ PLAIN_CHARACTERS = str.maketrans({"\u2010": "-", "\u2011": "-", "\u00a0": " ", "
 llm_calls: deque[float] = deque()
 
 
+def llm_calls_today() -> int:
+    now = time.monotonic()
+    while llm_calls and now - llm_calls[0] >= 86_400:
+        llm_calls.popleft()
+    return len(llm_calls)
+
+
 def count_llm_call() -> None:
     now = time.monotonic()
     while llm_calls and now - llm_calls[0] >= 86_400:

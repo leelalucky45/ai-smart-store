@@ -334,8 +334,14 @@ def list_orders(db, user_id: UUID) -> list[dict]:
     ).fetchall()
 
 
-def list_all_orders(db, status: str | None, search: str, limit: int, offset: int) -> dict:
-    """Every customer's orders for the admin page, optionally filtered."""
+def list_all_orders(
+    db, status: str | None, search: str, limit: int, offset: int, personal_search: bool = True
+) -> dict:
+    """Every customer's orders for the admin page, optionally filtered.
+
+    Without personal_search (the read-only demo key) only the order reference is
+    searched: matching on emails or names would let someone rebuild the hidden
+    details one letter at a time from which orders match."""
     conditions, values = ["true"], []
     if status:
         conditions.append("o.status = %s")
@@ -343,8 +349,12 @@ def list_all_orders(db, status: str | None, search: str, limit: int, offset: int
     if search:
         # Matches an order reference or the customer's email; % and _ are taken literally.
         pattern = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        conditions.append("(o.order_ref ilike %s or o.email ilike %s or o.customer_name ilike %s)")
-        values += [pattern, pattern, pattern]
+        if personal_search:
+            conditions.append("(o.order_ref ilike %s or o.email ilike %s or o.customer_name ilike %s)")
+            values += [pattern, pattern, pattern]
+        else:
+            conditions.append("o.order_ref ilike %s")
+            values.append(pattern)
     where = " where " + " and ".join(conditions)
     total = db.execute("select count(*) as n from orders o" + where, values).fetchone()["n"]
     rows = db.execute(

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -32,6 +33,16 @@ class Settings(BaseSettings):
     # The most LLM calls the whole app may make in 24 hours (one chat message can
     # need two or three when the assistant looks up orders).
     llm_daily_limit: int = 1000
+
+    # The interactive API docs (/docs, /redoc, /openapi.json). Off by default when
+    # running on Railway, where the API is public; on elsewhere. API_DOCS sets it.
+    api_docs: bool | None = None
+
+    @property
+    def show_api_docs(self) -> bool:
+        if self.api_docs is not None:
+            return self.api_docs
+        return not (os.environ.get("RAILWAY_ENVIRONMENT") or os.environ.get("RAILWAY_ENVIRONMENT_NAME"))
 
 
 settings = Settings()

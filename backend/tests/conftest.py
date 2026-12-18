@@ -101,8 +101,9 @@ def supabase(client, connection, monkeypatch):
     fake = FakeSupabase(connection)
     for name in ("sign_in", "get_user", "refresh", "sign_out", "create_user"):
         monkeypatch.setattr(supabase_auth, name, getattr(fake, name))
-    auth_routes.login_attempts.reset()
-    auth_routes.registrations.reset()
+    for limiter in (auth_routes.login_attempts, auth_routes.login_attempts_by_address,
+                    auth_routes.registrations, auth_routes.registrations_by_address):
+        limiter.reset()
     return fake
 
 

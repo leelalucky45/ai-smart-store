@@ -43,7 +43,18 @@ export function useUser(): User | null | undefined {
 
 /** Only allow redirects to pages on this site, never to another website. */
 export function safeNext(next: string | null, fallback = "/account") {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\")
-    ? next
-    : fallback;
+  if (!next || !next.startsWith("/")) return fallback;
+  // Read it the way the browser will. Browsers drop tabs and line breaks from URLs,
+  // so "/<tab>/evil.example" becomes "//evil.example": another site. Only a path on
+  // this site is allowed.
+  const origin = "https://store.invalid";
+  try {
+    const url = new URL(next, origin);
+    // "/.//evil.example" is on this site, but its cleaned-up path is "//evil.example",
+    // which would be read as another site when used as a link.
+    if (url.origin !== origin || url.pathname.startsWith("//")) return fallback;
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return fallback;
+  }
 }
