@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from psycopg import errors
 
-from app import embeddings
+from app import embeddings, observability
 from app.auth import require_admin
 from app.database import Database
 from app.schemas import Product, ProductInput
@@ -18,13 +18,15 @@ logger = logging.getLogger("uvicorn.error")
 # Chosen by testing: good matches score about 0.3 or more, unrelated ones mostly less.
 MIN_SIMILARITY = 0.28
 
-SELECT_PRODUCT = """
-    select p.id, p.name, p.description, p.price, p.category_id,
+PRODUCT_FIELDS = """
+           p.id, p.name, p.description, p.price, p.category_id,
            c.name as category_name, p.image_url, p.stock, p.return_eligibility,
-           p.return_window_days, p.return_policy, p.allowed_resolutions, p.created_at
+           p.return_window_days, p.return_policy, p.allowed_resolutions, p.created_at"""
+PRODUCT_TABLES = """
     from products p
     join categories c on c.id = p.category_id
 """
+SELECT_PRODUCT = f"select {PRODUCT_FIELDS} {PRODUCT_TABLES}"
 
 
 def find_product(db, product_id: UUID):
@@ -68,17 +70,34 @@ def find_similar_products(
     min_similarity: float = MIN_SIMILARITY,
 ) -> list[dict]:
     """Find the products closest in meaning to the text. Can raise EmbeddingError."""
-    vector = embeddings.embed([text])[0]
-    return db.execute(
-        f"""
-        {SELECT_PRODUCT}
-        join match_products(%(vector)s::extensions.vector, 1000, %(min)s) m on m.id = p.id
-        where %(category)s::uuid is null or p.category_id = %(category)s
-        order by m.similarity desc
-        limit %(limit)s
-        """,
-        {"vector": vector, "min": min_similarity, "category": category_id, "limit": limit},
-    ).fetchall()
+    with observability.observe("embed-query", "embedding", model=embeddings.MODEL, input=text) as step:
+        vector = embeddings.embed([text])[0]
+        step.update(metadata={"runs": "locally (no API)"})
+    with observability.observe(
+        "vector-search", "retriever", input=text,
+        metadata={"limit": limit, "min_similarity": min_similarity, "category_id": category_id},
+    ) as step:
+        products = db.execute(
+            f"""
+            select {PRODUCT_FIELDS}, m.similarity {PRODUCT_TABLES}
+            join match_products(%(vector)s::extensions.vector, 1000, %(min)s) m on m.id = p.id
+            where %(category)s::uuid is null or p.category_id = %(category)s
+            order by m.similarity desc
+            limit %(limit)s
+            """,
+            {"vector": vector, "min": min_similarity, "category": category_id, "limit": limit},
+        ).fetchall()
+        step.update(output=brief(products))
+    return products
+
+
+def brief(products: list[dict]) -> list[dict]:
+    """What a trace shows of retrieved products."""
+    return [
+        {"id": str(p["id"]), "name": p["name"], "price": float(p["price"]), "stock": p["stock"]}
+        | ({"similarity": round(p["similarity"], 3)} if "similarity" in p else {})
+        for p in products
+    ]
 
 
 # This must stay above "/{product_id}", or "search" would be read as a product id.
@@ -89,16 +108,21 @@ def search_products(
     category_id: UUID | None = None,
 ):
     """Products containing the exact words first, then products similar in meaning."""
-    results = list_products(db, search, category_id)
-    if not search.strip():
+    with observability.trace("product-search", input=search) as trace:
+        with observability.observe("keyword-search", "retriever", input=search) as step:
+            results = list_products(db, search, category_id)
+            step.update(output=brief(results))
+        if not search.strip():
+            return results
+        try:
+            similar = find_similar_products(db, search.strip(), category_id=category_id)
+        except embeddings.EmbeddingError as error:
+            logger.error("Semantic search is unavailable, using keywords only: %s", error)
+            similar = []
+        found = {product["id"] for product in results}
+        results += [product for product in similar if product["id"] not in found]
+        trace.update(output=[product["name"] for product in results])
         return results
-    try:
-        similar = find_similar_products(db, search.strip(), category_id=category_id)
-    except embeddings.EmbeddingError as error:
-        logger.error("Semantic search is unavailable, using keywords only: %s", error)
-        similar = []
-    found = {product["id"] for product in results}
-    return results + [product for product in similar if product["id"] not in found]
 
 
 @router.get("/{product_id}", response_model=Product)

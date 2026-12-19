@@ -18,7 +18,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, ValidationError
 
-from app import groq, return_requests, return_workflow, returns
+from app import groq, observability, prompts, return_requests, return_workflow, returns
 from app.orders import get_order
 from app.schemas import CurrentUser
 
@@ -106,6 +106,18 @@ ARGUMENTS = {
     "start_return": OptionalOrderRefArgs,
 }
 NEEDS_SIGN_IN = set(ARGUMENTS) - {"get_return_policy"}
+
+# There is no separate intent classifier: the first tool the LLM chooses shows what it
+# understood. Recorded on the trace; a reply without tools is a shopping question.
+INTENTS = {
+    "get_customer_orders": "order_status",
+    "get_order_details": "order_status",
+    "get_return_policy": "return_policy",
+    "check_return_eligibility": "return_eligibility",
+    "get_return_status": "return_status",
+    "get_refund_status": "refund_status",
+    "start_return": "start_return",
+}
 
 
 # The tools ---------------------------------------------------------------------------
@@ -288,6 +300,8 @@ def get_refund_status(db, user_id: UUID, return_ref: str | None = None) -> dict:
 
 # The agent -----------------------------------------------------------------------------
 
+# The copy in the code is the fallback: a newer version may come from Langfuse (app/prompts.py).
+PROMPT_NAME = "store-assistant"
 SYSTEM_PROMPT = """\
 You are the shopping and customer support assistant for AI Smart Store.
 
@@ -361,15 +375,27 @@ def run_agent(db, user: CurrentUser | None, history: list[dict], store_data: str
         f"The customer is signed in as {user.full_name or 'a customer'}." if user
         else "The customer is not signed in."
     )
+    prompt = prompts.get_prompt(PROMPT_NAME, SYSTEM_PROMPT)
     messages = [
-        {"role": "system", "content": f"{SYSTEM_PROMPT}\n{signed_in}\nStore data:\n{store_data}"},
+        {"role": "system", "content": f"{prompt.text}\n{signed_in}\nStore data:\n{store_data}"},
         *history,
     ]
+    observability.annotate(
+        prompt_version=prompt.version, intent="shopping_or_general", intent_source="llm_tool_choice"
+    )
+    with observability.observe("support-agent", "agent", input=history[-1]["content"]) as step:
+        result = agent_loop(db, user, messages, prompt)
+        step.update(output=result.reply or "Handed over to the return workflow")
+    return result
+
+
+def agent_loop(db, user: CurrentUser | None, messages: list[dict], prompt: prompts.Prompt) -> AgentResult:
     result = AgentResult()
+    tools_used: list[str] = []
     for round_number in range(MAX_TOOL_ROUNDS + 1):
         # After the last round, the model must answer with what it has.
         last = round_number == MAX_TOOL_ROUNDS
-        message = groq.complete(messages, TOOLS, "none" if last else "auto")
+        message = groq.complete(messages, TOOLS, "none" if last else "auto", prompt)
         calls = message["tool_calls"][:MAX_CALLS_PER_ROUND]
         if not calls or last:
             result.reply = message["content"] or "Sorry, I couldn't find an answer to that."
@@ -379,9 +405,17 @@ def run_agent(db, user: CurrentUser | None, history: list[dict], store_data: str
         for call in calls:
             name = call.get("function", {}).get("name", "")
             arguments = call.get("function", {}).get("arguments", "")
-            if name == "start_return":
-                return start_return(db, user, arguments)
-            output = run_tool(db, user, name, arguments)
+            tools_used.append(name)
+            observability.annotate(tools_used=tools_used, intent=INTENTS.get(tools_used[0], "unknown"))
+            with observability.observe(name or "unknown-tool", "tool", input=arguments) as step:
+                if name == "start_return":
+                    started = start_return(db, user, arguments)
+                    step.update(output={"workflow_started": started.workflow_started})
+                    return started
+                output = run_tool(db, user, name, arguments)
+                step.update(output=output)
+                if "error" in output:
+                    step.fail(output["error"], "WARNING")
             if "not_signed_in" in str(output.get("error", "")):
                 result.login_required = True
             messages.append({

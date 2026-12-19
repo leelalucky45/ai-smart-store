@@ -77,6 +77,8 @@ class ChatRequest(BaseModel):
     """The conversation so far, oldest first. The last message is the new question."""
 
     messages: list[ChatMessage] = Field(min_length=1, max_length=10)
+    # A random id made by the browser for each conversation: groups its traces.
+    session_id: UUID | None = None
 
     @model_validator(mode="after")
     def short_questions(self):
@@ -598,6 +600,7 @@ class WorkflowAction(BaseModel):
 
     action: WorkflowActionName
     value: str = Field(default="", max_length=2000)
+    session_id: UUID | None = None  # The same id as in ChatRequest.
 
 
 class WorkflowOption(BaseModel):

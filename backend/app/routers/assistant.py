@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app import return_workflow
+from app import observability, return_workflow
 from app.auth import User
 from app.database import Database
 from app.rate_limit import RateLimiter
@@ -26,5 +26,11 @@ def return_step(body: WorkflowAction, user: User, db: Database):
     doesn't fit, nothing changes and `notice` says why. Only "confirm" submits.
     """
     actions.hit(str(user.id))
-    session, notice = return_workflow.act(db, user.id, body.action, body.value)
-    return return_workflow.build_view(db, user.id, session, notice)
+    with observability.trace(
+        "return-step", user=user, session_id=body.session_id,
+        input={"action": body.action, "value": body.value},
+    ) as trace:
+        session, notice = return_workflow.act(db, user.id, body.action, body.value)
+        view = return_workflow.build_view(db, user.id, session, notice)
+        trace.update(output={"state": view["state"], "message": view["message"], "notice": notice})
+        return view

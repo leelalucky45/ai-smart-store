@@ -3,13 +3,13 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from app import assistant, groq, return_workflow
+from app import assistant, groq, observability, return_workflow
 from app.auth import optional_user
 from app.config import settings
 from app.database import Database
 from app.embeddings import EmbeddingError
 from app.rate_limit import RateLimiter, client_address, hit_all
-from app.routers.products import SELECT_PRODUCT, find_similar_products
+from app.routers.products import SELECT_PRODUCT, brief, find_similar_products
 from app.schemas import ChatMessage, ChatRequest, ChatResponse, CurrentUser
 
 logger = logging.getLogger("uvicorn.error")
@@ -85,11 +85,14 @@ def find_by_keyword(db, question: str) -> list[dict]:
     text = "to_tsvector('english', p.name || ' ' || c.name || ' ' || p.description)"
     # plainto_tsquery needs every word to match; changing & to | accepts any of them.
     query = "replace(plainto_tsquery('english', %(question)s)::text, '&', '|')::tsquery"
-    return db.execute(
-        f"{SELECT_PRODUCT} where {text} @@ {query} "
-        f"order by ts_rank({text}, {query}) desc, p.name limit 5",
-        {"question": question},
-    ).fetchall()
+    with observability.observe("keyword-search", "retriever", input=question) as step:
+        products = db.execute(
+            f"{SELECT_PRODUCT} where {text} @@ {query} "
+            f"order by ts_rank({text}, {query}) desc, p.name limit 5",
+            {"question": question},
+        ).fetchall()
+        step.update(output=brief(products))
+    return products
 
 
 def find_mentioned(db, text: str) -> list[dict]:
@@ -106,14 +109,17 @@ def retrieve(db, messages: list[ChatMessage]) -> list[dict]:
     questions = [m.content for m in messages if m.role == "user"]
     replies = [m.content for m in messages if m.role == "assistant"]
 
-    results = find_by_meaning(db, questions[-1]) + find_by_keyword(db, questions[-1])
-    # Earlier context, so "is it in stock?" or "under ₹2000" still make sense.
-    results += find_mentioned(db, "\n".join(replies))
-    if len(questions) > 1:
-        results += find_by_meaning(db, questions[-2])
+    with observability.observe("retrieve-products", "retriever", input=questions[-1]) as step:
+        results = find_by_meaning(db, questions[-1]) + find_by_keyword(db, questions[-1])
+        # Earlier context, so "is it in stock?" or "under ₹2000" still make sense.
+        results += find_mentioned(db, "\n".join(replies))
+        if len(questions) > 1:
+            results += find_by_meaning(db, questions[-2])
 
-    # Using the id as the key removes duplicates.
-    return list({product["id"]: product for product in results}.values())
+        # Using the id as the key removes duplicates.
+        products = list({product["id"]: product for product in results}.values())
+        step.update(output=[product["name"] for product in products])
+    return products
 
 
 def build_context(db, products: list[dict]) -> str:
@@ -157,34 +163,54 @@ def chat(
     if request.messages[-1].role != "user":
         raise HTTPException(400, "The last message must be from the user")
     question = request.messages[-1].content
+    turn = sum(message.role == "user" for message in request.messages)
+    with observability.trace(
+        "chat", user=user, session_id=request.session_id, input=question, metadata={"turn": turn}
+    ) as trace:
+        response = answer(db, request, http, user, question)
+        trace.update(output=response["reply"])
+        return response
 
+
+def answer(db, request: ChatRequest, http: Request, user: CurrentUser | None, question: str) -> dict:
     # A return in progress that is waiting for typed text takes it directly: no LLM.
     if user:
         handled = return_workflow.handle_text(db, user.id, question)
         if handled:
             session, notice = handled
+            observability.annotate(intent="return_step", intent_source="return_workflow")
             return workflow_reply(db, user, return_workflow.build_view(db, user.id, session, notice))
 
     try:
         check_chat_limit(user, http)
         messages = recent_history(request.messages)
         products = retrieve(db, messages)
-        result = assistant.run_agent(db, user, [m.model_dump() for m in messages], build_context(db, products))
+        with observability.observe("prepare-prompt") as step:
+            store_data = build_context(db, products)
+            step.update(output={"products": len(products), "messages": len(messages),
+                                "store_data_characters": len(store_data)})
+        result = assistant.run_agent(db, user, [m.model_dump() for m in messages], store_data)
     except HTTPException as error:
         # The LLM is unavailable or out of quota. A return can still be started,
         # because the workflow doesn't need the LLM.
         if error.status_code in (429, 502, 503) and assistant.looks_like_new_return(question):
             logger.warning("Starting a return without the LLM (%s)", error.status_code)
+            observability.annotate(
+                intent="start_return", intent_source="keywords", llm_unavailable=error.status_code
+            )
             result = assistant.start_return(db, user, "{}")
         else:
             raise
 
     if result.workflow_started:
         return workflow_reply(db, user, return_workflow.current_view(db, user.id))
+    with observability.observe("recommend-products", "retriever") as step:
+        # Link only the products, orders and returns the reply actually mentions.
+        recommended = find_mentioned(db, result.reply)
+        step.update(output=brief(recommended))
     return {
         "reply": result.reply,
-        # Link only the products, orders and returns the reply actually mentions.
-        "products": find_mentioned(db, result.reply),
+        "products": recommended,
         **mentioned_records(db, user, result.reply),
         "workflow": active_workflow(db, user),
         "login_required": result.login_required,

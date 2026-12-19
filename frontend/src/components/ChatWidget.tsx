@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, getReturnWorkflow, sendChat, sendReturnStep } from "@/lib/api";
+import { endChatSession } from "@/lib/chatSession";
 import { formatPrice } from "@/lib/format";
 import { RETURN_STATUS_LABELS } from "@/lib/returns";
 import { STATUS_LABELS } from "@/lib/orders";
@@ -165,7 +166,10 @@ export default function ChatWidget() {
             {turns.length > 0 && (
               <button
                 type="button"
-                onClick={() => setTurns([])}
+                onClick={() => {
+                  setTurns([]);
+                  endChatSession();
+                }}
                 disabled={status === "sending"}
                 className="text-xs text-slate-600 underline hover:text-slate-900"
               >

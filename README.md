@@ -46,6 +46,25 @@ cd backend && .venv/bin/python -m scripts.migrate --dry-run   # try, then undo
 cd backend && .venv/bin/python -m scripts.migrate
 ```
 
+## Monitor the AI with Langfuse (optional)
+
+Every chat, return step and product search can be recorded as a trace: what was retrieved, the LLM calls with their tokens and estimated cost, tool calls, errors and timings. Without keys the app works the same, just untraced.
+
+1. Sign up at [cloud.langfuse.com](https://cloud.langfuse.com) (free, no card), create an organization and a project, then create keys under **Settings > API Keys**.
+2. Add `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` (your region's URL) to `backend/.env`, and to the backend's variables on Railway. Never add them to Vercel.
+3. Check the connection, then upload the assistant's prompt as version 1:
+
+```bash
+cd backend && .venv/bin/python -m scripts.langfuse_admin check
+cd backend && .venv/bin/python -m scripts.langfuse_admin push
+```
+
+Set `LANGFUSE_ENABLED=false` to turn tracing off. Once a prompt is uploaded, the version labelled `production` in Langfuse replaces the one in the code within about five minutes, so treat access to the Langfuse project like access to the code. The copy in the code is used whenever Langfuse can't be reached.
+
+To try a new prompt, upload it with `push --file new.txt --label candidate`, compare with `diff --label candidate --against production`, and run the backend with `LANGFUSE_PROMPT_LABEL=candidate`.
+
+Names, emails, phone numbers, addresses, payment details, keys and photos are removed before anything is sent (`backend/app/sanitize.py`), and customers appear only as a scrambled id. Addresses typed into the chat are recognised by their usual phrasings, so that one rule is best effort.
+
 ## Run locally
 
 Backend (terminal 1):

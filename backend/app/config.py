@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -38,11 +39,31 @@ class Settings(BaseSettings):
     # running on Railway, where the API is public; on elsewhere. API_DOCS sets it.
     api_docs: bool | None = None
 
+    # Langfuse: traces of the AI features (app/observability.py). Off without both keys.
+    langfuse_enabled: bool = True
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    # Langfuse's own pages now call this LANGFUSE_BASE_URL, so both names work.
+    langfuse_host: str = Field(
+        "https://cloud.langfuse.com",
+        validation_alias=AliasChoices("langfuse_host", "langfuse_base_url"),
+    )
+    # Separates local traces from live ones. Default: production on Railway.
+    langfuse_tracing_environment: str = ""
+    # Which version of the prompts to use (app/prompts.py).
+    langfuse_prompt_label: str = "production"
+
+    @property
+    def on_railway(self) -> bool:
+        return bool(os.environ.get("RAILWAY_ENVIRONMENT") or os.environ.get("RAILWAY_ENVIRONMENT_NAME"))
+
     @property
     def show_api_docs(self) -> bool:
-        if self.api_docs is not None:
-            return self.api_docs
-        return not (os.environ.get("RAILWAY_ENVIRONMENT") or os.environ.get("RAILWAY_ENVIRONMENT_NAME"))
+        return not self.on_railway if self.api_docs is None else self.api_docs
+
+    @property
+    def trace_environment(self) -> str:
+        return self.langfuse_tracing_environment or ("production" if self.on_railway else "development")
 
 
 settings = Settings()

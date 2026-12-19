@@ -31,6 +31,7 @@ import type {
   WorkflowActionName,
   WorkflowView,
 } from "./types";
+import { chatSessionId } from "./chatSession";
 
 // In the browser, calls go to this app's /api path, which Next.js forwards to FastAPI
 // (see next.config.ts). On the server there is no "this app", so call FastAPI directly.
@@ -109,7 +110,7 @@ export function sendChat(messages: ChatMessage[]) {
   return request<ChatReply>("/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages }),
+    body: JSON.stringify({ messages, session_id: chatSessionId() }),
   });
 }
 
@@ -120,7 +121,7 @@ export function getReturnWorkflow() {
 
 /** One step (a button press) in the chatbot's return workflow. */
 export function sendReturnStep(action: WorkflowActionName, value = "") {
-  return request<WorkflowView>("/assistant/return", sendJson("POST", { action, value }));
+  return request<WorkflowView>("/assistant/return", sendJson("POST", { action, value, session_id: chatSessionId() }));
 }
 
 // Accounts. The session is kept in httpOnly cookies that the browser sends with

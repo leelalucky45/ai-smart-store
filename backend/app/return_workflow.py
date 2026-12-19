@@ -20,7 +20,7 @@ from uuid import UUID
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
-from app import return_requests, returns
+from app import observability, return_requests, returns
 from app.schemas import ReturnSubmitRequest
 
 STATES = (
@@ -373,11 +373,16 @@ def next_after_change(db, session: dict, state: str) -> dict:
 
 def act(db, user_id: UUID, action: str, value: str = "") -> tuple[dict, str | None]:
     """Run one step. Returns the session and a notice when the action was refused."""
-    session = load_session(db, user_id)
-    try:
-        return run_action(db, user_id, session, action, value.strip()), None
-    except Refused as refusal:
-        return load_session(db, user_id), str(refusal)
+    with observability.observe("return-workflow", input={"action": action, "value": value}) as step:
+        session = load_session(db, user_id)
+        before, notice = session["state"], None
+        try:
+            session = run_action(db, user_id, session, action, value.strip())
+        except Refused as refusal:
+            session, notice = load_session(db, user_id), str(refusal)
+            step.fail("Refused: " + notice, "WARNING")
+        step.update(output={"from": before, "to": session["state"]})
+        return session, notice
 
 
 def run_action(db, user_id: UUID, session: dict, action: str, value: str) -> dict:

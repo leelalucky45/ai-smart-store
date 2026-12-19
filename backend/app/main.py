@@ -5,6 +5,8 @@ import psycopg
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app import observability, prompts
+from app.assistant import PROMPT_NAME, SYSTEM_PROMPT
 from app.config import settings
 from app.database import pool
 from app.embeddings import EmbeddingError, embed
@@ -22,7 +24,10 @@ async def lifespan(app: FastAPI):
         embed(["warm up"])  # Load the model now, so the first search isn't slow.
     except EmbeddingError as error:
         logger.error("Search will use keywords only. %s", error)
+    observability.start()
+    prompts.get_prompt(PROMPT_NAME, SYSTEM_PROMPT)  # Look for the latest version early.
     yield
+    observability.stop()
     pool.close()
 
 
